@@ -1,0 +1,8 @@
+#.envs
+.env
+.env.local
+.venv/
+
+#python
+.DS_Store
+__pycache__/
