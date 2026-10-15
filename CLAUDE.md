@@ -3,7 +3,7 @@
 ## Projekt: Aperture
 
 AI-Engineering-Capstone (Turing College), Aufgabenstellung in `AE.CAP_afa.md`.
-Abgabe-Deadline: ca. **15.10.2026** (beim STL klären, ob fix).
+Abgabe-Deadline: **16.10.2026, 23:59**.
 
 **Vision:** Aperture ist ein System, in das man eine **eigene Trading-Strategie vorgibt** (z. B. als
 Dokument/Text) und das darauf aufbaut:
@@ -44,16 +44,27 @@ max. 1 Trade pro Sitzung und Markt, flat zum Sitzungsende. Alle Zeiten Europe/Be
 
 Hinweise:
 - Next.js 16 ist sehr neu – im Zweifel `node_modules/next/dist/docs/` statt älterer Tutorials.
-- Das Projekt liegt auf einer **exFAT-SSD**: Hot Reload erkennt Änderungen nicht zuverlässig →
-  nach Änderungen Dev-Server (Frontend und Backend) neu starten. `._*`-Dateien sind gitignored.
+- Projekt liegt seit 15.10. unter `~/Developer/jpicar-AE.CAP.AFA.1.1` (interne Platte). Die alte
+  Kopie auf der externen SSD nicht mehr benutzen.
+- Kursdaten: HistData M1, GBPUSD + USDJPY 2000–2025 in `backend/data/HistData/<SYMBOL>/…/DAT_ASCII_<SYMBOL>_M1_<JAHR>.csv`.
+  Format `YYYYMMDD HHMMSS;open;high;low;close;volume`, kein Header, Zeiten **EST ohne Sommerzeit (UTC−5)**.
 
-### Stand (12.10.2026)
+### Stand (15.10.2026)
 
 - ✅ M1 Skeleton: Next.js ↔ FastAPI (`/health`), CORS
 - ✅ M1b Auth: Google-Login (Supabase), Callback `app/auth/callback/route.ts`, Dashboard mit
   Login-Animation, `lib/api.ts` (`apiFetch` hängt den JWT an), FastAPI prüft den JWT per JWKS
   (ES256) in `backend/services/auth.py`, geschützter Endpoint `/me`
-- ⏳ `proxy.ts` (Session-Refresh/Redirects) fehlt noch – das Dashboard prüft selbst mit `getClaims()`
+- ✅ S1 Schema (`domain/strategy.py`), S2 LLM-Parser (`services/llm.py`, `services/prompts.py`,
+  `POST /strategies/parse`), S3 Speichern (`services/db.py`, `POST/GET /strategies`, Tabelle
+  `strategies` mit RLS, Tab „Strategien“ im Frontend). PDF-Test: 16/16 Werte korrekt.
+- 🔄 S4 Backtest: ✅ `services/market_data.py` (HistData M1 → UTC → M5, Duplikate entfernt),
+  ✅ `domain/ranges.py` (`daily_ranges`, `PIP_SIZE`), ✅ in `domain/backtest.py`: `Trade`,
+  `SkippedDay`, `BacktestResult.from_trades`, `find_entry` (Einstieg zum Kerzenschluss).
+  ⏳ offen: `manage_trade` (Stop/Ziel/Breakeven/Zeitausstieg; offene Frage: Stop+Ziel in derselben
+  Kerze → pessimistisch Stop annehmen), `run_backtest` (Filter, max_stop_pips, SkippedDays).
+- ⏳ S5: `domain/risk.py` + `domain/ftmo.py` noch nicht angelegt. Danach S6 (Ergebnis-UI + LLM-Erklärung), S7.
+- ⏳ `proxy.ts` (Session-Refresh/Redirects) fehlt noch – Seiten prüfen selbst mit `getClaims()`
 
 ### Architektur Backend
 

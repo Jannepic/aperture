@@ -14,7 +14,9 @@ def get_current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> d
     token = creds.credentials
     try:
         signin_key = jwks_client.get_signing_key_from_jwt(token)
-        return jwt.decode(token, signin_key.key, algorithms=['ES256'], audience="authenticated")
+        claims = jwt.decode(token, signin_key, algorithms=["ES256"], audience="authenticated")
+        claims["access_token"] = token
+        return claims
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Ungültiger oder abgelaufener Token")
 
