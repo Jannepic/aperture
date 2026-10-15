@@ -1,8 +1,17 @@
-#.envs
+# Secrets
 .env
 .env.local
-.venv/
 
-#python
-.DS_Store
+# Python
+.venv/
 __pycache__/
+
+# macOS (inkl. ._-Dateien auf der exFAT-SSD)
+.DS_Store
+._*
+
+# Private Unterlagen (Strategie-PDFs etc.) – nur im Root
+/*.pdf
+
+#Kursdaten
+backend/data/
