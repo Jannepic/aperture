@@ -5,6 +5,13 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 16.10.2026
 
+### 23:08 – Karten „Grundlage“ und „Auswertung“ (UI 🎨, „mach du“)
+- `frontend/aperture/app/components/backtests/BasisCard.tsx` (neu) – zeigt Daten, Regeln (aus der StrategySpec
+  in Klartext) und Annahmen des Tests (Einstieg zum Kerzenschluss, pessimistisch, Kosten, Risiko, kein LLM)
+- `frontend/aperture/app/components/backtests/InsightsCard.tsx` (neu) – Ø R nach Wochentag, Monat, Richtung,
+  Ausstiegsgrund, Jahr als Balken; bester/schwächster Wochentag/Monat (ab 30 Trades); Overfitting-Warnung
+- `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` – beide Karten eingebunden, `spec` an `RunResult` übergeben
+
 ### 23:00 – Backtest-Tab (UI 🎨, „mach du“)
 - `frontend/aperture/app/backtests/page.tsx` (neu) – Seite `/backtests`, Login-Prüfung, AppShell
 - `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` (neu) – Einstellungen (Strategie, Jahre,

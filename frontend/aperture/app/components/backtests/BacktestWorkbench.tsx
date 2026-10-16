@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import BasisCard from "@/app/components/backtests/BasisCard";
 import EquityChart from "@/app/components/backtests/EquityChart";
+import InsightsCard from "@/app/components/backtests/InsightsCard";
 import type { BacktestRun, ChallengePreset } from "@/app/components/backtests/types";
-import type { StoredStrategy } from "@/app/components/strategies/types";
+import type { StoredStrategy, StrategySpec } from "@/app/components/strategies/types";
 
 const YEARS = Array.from({ length: 26 }, (_, i) => 2000 + i);
 const CHALLENGES: { value: ChallengePreset | ""; label: string }[] = [
@@ -196,7 +198,15 @@ export default function BacktestWorkbench() {
             <div className="rounded-2xl border border-red-300/30 bg-red-500/15 px-5 py-4 text-sm text-red-100">{error}</div>
           )}
 
-          {run && <RunResult run={run} name={strategyName(run.strategy_id)} curve={curve} setCurve={setCurve} />}
+          {run && (
+            <RunResult
+              run={run}
+              name={strategyName(run.strategy_id)}
+              spec={strategies.find((s) => s.id === run.strategy_id)?.spec}
+              curve={curve}
+              setCurve={setCurve}
+            />
+          )}
         </div>
 
         {/* Frühere Läufe */}
@@ -230,11 +240,13 @@ export default function BacktestWorkbench() {
 function RunResult({
   run,
   name,
+  spec,
   curve,
   setCurve,
 }: {
   run: BacktestRun;
   name: string;
+  spec?: StrategySpec;
   curve: "usd" | "r";
   setCurve: (c: "usd" | "r") => void;
 }) {
@@ -250,6 +262,8 @@ function RunResult({
           {run.settings.cost_pips} Pip/Trade
         </p>
       </div>
+
+      <BasisCard run={run} spec={spec} />
 
       {/* Strategie (in R) */}
       <section className={card}>
@@ -313,6 +327,8 @@ function RunResult({
           )}
         </div>
       </section>
+
+      {details && details.trades.length > 0 && <InsightsCard trades={details.trades} />}
 
       {/* Challenge */}
       {challenge && (
