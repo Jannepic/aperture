@@ -63,7 +63,14 @@ Hinweise:
   `SkippedDay`, `BacktestResult.from_trades`, `find_entry` (Einstieg zum Kerzenschluss).
   ⏳ offen: `manage_trade` (Stop/Ziel/Breakeven/Zeitausstieg; offene Frage: Stop+Ziel in derselben
   Kerze → pessimistisch Stop annehmen), `run_backtest` (Filter, max_stop_pips, SkippedDays).
-- ⏳ S5: `domain/risk.py` + `domain/ftmo.py` noch nicht angelegt. Danach S6 (Ergebnis-UI + LLM-Erklärung), S7.
+- ✅ S4: `manage_trade` (pessimistisch: Stop vor Ziel, Gaps zum Open, Breakeven ab nächster Kerze),
+  `run_backtest(candles_by_symbol, spec, cost_pips=1.0)`. Ergebnis A1 GBPUSD 2016–2025: 1.440 Trades,
+  Ø −0,051 R nach Kosten (vor Kosten +0,001 R) → „Immer A1“-Baseline ist nicht profitabel.
+- ✅ S5: `domain/risk.py` (`apply_risk`, unabhängig von FTMO) → 100k-Konto −6,2 %, Drawdown-Pause
+  greift am 18.09.2017. `domain/challenge.py` (optional, Presets) → 120 Monats-Starts, 0 % bestanden.
+  Die Challenge gehört NICHT in die StrategySpec, sondern ist eine Einstellung des Backtest-Laufs.
+- ⏳ Heute (16.10.): Block 3 Backtest-API + Tabelle `backtest_runs`, 4 Ergebnis-UI, 5 LLM-Erklärung,
+  6 Tests/.env.example, 7 Evaluation, 8 README + push, 9 Präsentation.
 - ⏳ `proxy.ts` (Session-Refresh/Redirects) fehlt noch – Seiten prüfen selbst mit `getClaims()`
 
 ### Architektur Backend
@@ -78,7 +85,7 @@ backend/
     ranges.py      Referenz-Spanne berechnen (z. B. Asien-Spanne)
     backtest.py    Bausteine auf Kerzen anwenden → Trades
     risk.py        Risk-Engine (Positionsgröße, Tagesstopp, Drawdown-Pause, max. Trades)
-    ftmo.py        FTMO-Regeln (1-Step/2-Step) auf die Equity-Kurve anwenden
+    challenge.py   OPTIONAL: Prop-Firm-Regeln (Presets ftmo_2step/ftmo_1step) – Aperture läuft auch ohne
   tests/           pytest, v. a. für domain/
 ```
 
