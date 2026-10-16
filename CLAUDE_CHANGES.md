@@ -5,6 +5,15 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 16.10.2026
 
+### 23:00 – Backtest-Tab (UI 🎨, „mach du“)
+- `frontend/aperture/app/backtests/page.tsx` (neu) – Seite `/backtests`, Login-Prüfung, AppShell
+- `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` (neu) – Einstellungen (Strategie, Jahre,
+  Startkapital, Kosten, Challenge oder ohne), `POST /backtests`, Liste früherer Läufe (`GET /backtests`,
+  `GET /backtests/{id}`), Ergebnis: Kennzahlen Strategie (R), Konto ($), Challenge, Trade-Tabelle
+- `frontend/aperture/app/components/backtests/EquityChart.tsx` (neu) – Linien-Chart als eigenes SVG (keine Bibliothek nötig)
+- `frontend/aperture/app/components/backtests/types.ts` (neu) – TypeScript-Typen der Backtest-Antworten
+- `frontend/aperture/app/components/NavTabs.tsx` – neuer Tab „Backtest“
+
 ### 22:55 – README
 - `README.md` – komplett neu (Englisch): Ziel, Problem, Ablauf, Features, Ergebnisse, Stack, Struktur,
   Setup, Ethik, Grenzen, Ausblick, Hinweis auf KI-Unterstützung. Entwurf – von Janne prüfen/anpassen.
