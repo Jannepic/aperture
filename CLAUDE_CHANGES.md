@@ -5,6 +5,62 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 16.10.2026
 
+### 23:50 – Abgabe-fertig
+- `supabase/schema.sql` (neu) – beide Tabellen + RLS zum Nachbauen
+- `frontend/aperture/README.md` – Standard-Text von create-next-app durch kurzen Verweis ersetzt
+- `README.md` – Setup verweist auf schema.sql und .env.example, Parser-Evaluation, yfinance, Projektstruktur ergänzt
+- `CLAUDE.md` – Stand 16.10. aktualisiert
+
+### 23:46 – Standard-Zeiteinstellungen fürs Daytrading (UI 🎨)
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Start: Sitzung + 5m; Zeitraum-Wechsel setzt passende Kerzengröße
+  (Sitzung/1 Tag → 5m, 3 Tage → 15m, Alle → 1h); Kerzengröße bleibt manuell änderbar
+
+### 23:42 – Live-Chart überarbeitet (UI 🎨)
+- `frontend/aperture/app/components/live/LiveChart.tsx` – X-Achse mit Uhrzeit + Datum (Abstand passt sich an),
+  Preis-Achse links, Zeitraum `session|1d|3d|all`, Kerzengröße 5m/15m/1h (Zusammenfassung im Browser),
+  Fadenkreuz mit Tooltip (Zeit, OHLC, %), Beschriftung der Linien als Labels. Fehler behoben: bei „Sitzung“ fehlten alle Zeitangaben
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Umschalter Zeitraum (Sitzung · 1 Tag · 3 Tage · Alle) und Kerzengröße
+
+### 23:37 – Live-Ansicht: ganzer Verlauf + Marktwechsel („mach du“)
+- `backend/services/live.py` – `SYMBOLS = list(PIP_SIZE)` (neuer Markt = neuer Eintrag in PIP_SIZE), `candles_json`,
+  `live_view(spec, symbol)` liefert ALLE Kerzen eines Marktes (~5 Tage) + nur die Sessions, die diesen Markt handeln
+- `backend/main.py` – `GET /live/{strategy_id}?symbol=USDJPY`, 400 bei unbekanntem Markt
+- `frontend/aperture/app/components/live/LiveChart.tsx` – neu geschrieben: X-Achse nach Kerzen-Index (keine Lücken
+  über Nacht/Wochenende), Modus „Alle Tage“ / „Sitzung“, Tagesbeschriftung, Linie „Jetzt“
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Umschalter GBPUSD/USDJPY (Liste kommt vom Backend),
+  Umschalter Alle Tage/Sitzung, Hinweis wenn die Strategie den Markt nicht handelt
+
+### 23:27 – Live-Ansicht („mach du“ für den Endpoint, UI 🎨)
+- `backend/services/live.py` (neu) – `fetch_intraday` (yfinance `GBPUSD=X`, 5-Min-Kerzen, 60 s Cache, UTC),
+  `session_view` (wendet `daily_ranges`/`find_entry`/`manage_trade` auf die HEUTIGEN abgeschlossenen Kerzen an →
+  Status + Linien + Trade), `live_view(spec)`
+- `backend/main.py` – Import `live_view`, neuer Endpoint `GET /live/{strategy_id}` (geschützt, Strategie per RLS)
+- `frontend/aperture/app/components/live/LiveChart.tsx` (neu) – Kerzen-Chart als SVG mit Spanne, Einstiegsfenster,
+  flat-Linie, Triggern, Stop/Ziel, Ein-/Ausstieg
+- `frontend/aperture/app/components/live/LivePanel.tsx` (neu) – Strategie wählen, `GET /live/{id}`, jede Minute aktualisieren, Status-Badge
+- `frontend/aperture/app/page.tsx` – `<LivePanel />` auf dem Dashboard
+- `README.md` – Live-Ansicht unter Features, API-Liste, „What's next“ angepasst
+
+### 23:21 – Dashboard-Zahlen korrigiert (UI 🎨)
+- `frontend/aperture/app/page.tsx` – Karte „Backtests“ zählt jetzt echte Läufe aus `backtest_runs` (war fest „0“);
+  Karte „Challenge bestanden“ zeigt die Quote des letzten Laufs mit Challenge
+
+### 23:18 – Evaluations-Ergebnis eingetragen
+- `README.md`, `PRESENTATION.md` – Parser-Evaluation: 108/108 Felder, 6/6 Fälle (mit Hinweis: kleiner, selbst geschriebener Test)
+
+### 23:20 – A: .env.example, B: Parser-Evaluation, C: Präsentation („mach du“)
+- `backend/.env.example`, `frontend/aperture/.env.example` (neu) – Vorlagen ohne echte Werte
+- `frontend/aperture/.gitignore` – Ausnahme `!.env.example`, damit die Vorlage committet wird (echte `.env.local` bleibt ignoriert)
+- `backend/eval/__init__.py`, `backend/eval/parser_eval.py` (neu) – 6 Test-Strategien (Referenz, USDJPY,
+  Englisch + andere Zeitzone, fehlende Werte + RSI-Filter, nicht unterstützter Markt, Prompt Injection),
+  Feld-für-Feld-Vergleich, Ergebnis in `backend/eval/parser_eval_results.json`
+- `PRESENTATION.md` (neu) – Gerüst nach SCR + 6 Pflichtpunkten, Demo-Ablauf, Ethik, vorbereitete Antworten
+
+### 23:15 – README ergänzt
+- `README.md` – Features (Backtest-Dashboard, Grundlage-/Auswertungs-Karte, gespeicherte Läufe),
+  Ergebnis-Tabelle (Wochentag-Auswertung), „What's next“ (Live-Kerzen, Regime-Filter, Musteranalyse mit
+  Out-of-Sample-Prüfung, LLM-Erklärung, Parametervergleich …)
+
 ### 23:08 – Karten „Grundlage“ und „Auswertung“ (UI 🎨, „mach du“)
 - `frontend/aperture/app/components/backtests/BasisCard.tsx` (neu) – zeigt Daten, Regeln (aus der StrategySpec
   in Klartext) und Annahmen des Tests (Einstieg zum Kerzenschluss, pessimistisch, Kosten, Risiko, kein LLM)

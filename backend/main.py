@@ -7,6 +7,7 @@ from services.auth import get_current_user
 from services.llm import parse_strategy
 from services.backtests import BacktestSettings, run_full_backtest
 from services.db import get_db
+from services.live import live_view
 
 app = FastAPI()
 app.add_middleware(
@@ -96,4 +97,17 @@ def get_backtest(run_id: str, user: dict = Depends(get_current_user)):
     if not rows:
         raise HTTPException(status_code=404, detail="Backtest nicht gefunden")
     return rows[0]
+
+
+@app.get("/live/{strategy_id}")
+def live(strategy_id: str, symbol: str | None = None, user: dict = Depends(get_current_user)):
+    """Heutige Kerzen + Status der Strategie (Spanne, Trigger, Trade) – nur Anzeige, keine Orders."""
+    db = get_db(user["access_token"])
+    rows = db.table("strategies").select("spec").eq("id", strategy_id).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
+    try:
+        return live_view(StrategySpec.model_validate(rows[0]["spec"]), symbol)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 

@@ -5,6 +5,7 @@ import AppShell from "@/app/components/AppShell";
 import LoginTransition from "@/app/components/LoginTransition";
 import HealthButton from "@/app/components/HealthButton";
 import WhoAmI from "@/app/components/WhoAmI";
+import LivePanel from "@/app/components/live/LivePanel";
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const supabase = await createClient();
@@ -21,14 +22,40 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     .from("strategies")
     .select("*", { count: "exact", head: true });
 
+  // Anzahl Backtest-Läufe + Ergebnis des letzten Laufs mit Challenge
+  const { count: runCount } = await supabase
+    .from("backtest_runs")
+    .select("*", { count: "exact", head: true });
+  const { data: lastRuns } = await supabase
+    .from("backtest_runs")
+    .select("summary, created_at")
+    .not("summary->challenge", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const lastChallenge = lastRuns?.[0]?.summary?.challenge as
+    | { pass_rate: number; n_passed: number; n_failed: number; n_paused: number; n_open: number; preset: string }
+    | undefined;
+
   const stats = [
     {
       label: "Strategien",
       value: String(strategyCount ?? 0),
       hint: strategyCount ? "Im Tab „Strategien“ ansehen" : "Noch keine Strategie angelegt",
     },
-    { label: "Backtests", value: "0", hint: "Noch kein Backtest gelaufen" },
-    { label: "FTMO bestanden", value: "–", hint: "Wird nach dem ersten Backtest berechnet" },
+    {
+      label: "Backtests",
+      value: String(runCount ?? 0),
+      hint: runCount ? "Im Tab „Backtest“ ansehen" : "Noch kein Backtest gelaufen",
+    },
+    {
+      label: "Challenge bestanden",
+      value: lastChallenge ? `${Math.round(lastChallenge.pass_rate * 100)} %` : "–",
+      hint: lastChallenge
+        ? `Letzter Lauf (${lastChallenge.preset === "ftmo_1step" ? "FTMO 1-Step" : "FTMO 2-Step"}): ${lastChallenge.n_passed} von ${
+            lastChallenge.n_passed + lastChallenge.n_failed + lastChallenge.n_paused
+          } Starts bestanden`
+        : "Wird nach dem ersten Backtest mit Challenge berechnet",
+    },
   ];
 
   const { login } = await searchParams;
@@ -51,6 +78,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             </div>
           ))}
         </section>
+
+        <LivePanel />
 
         <section className="mt-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
           <div className="relative overflow-hidden rounded-2xl border border-fuchsia-300/20 bg-gradient-to-br from-fuchsia-500/20 to-violet-600/10 p-8 backdrop-blur-xl">

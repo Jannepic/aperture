@@ -44,7 +44,15 @@ ever executed.
 - Strategy editor in the dashboard: LLM pre-fills the form, assumptions are highlighted, the backend validates again
 - Backtest engine on HistData M1 data (GBPUSD, USDJPY 2000–2025), resampled to M5, timezone-correct incl. DST
 - Risk engine and optional, preset-based prop-firm challenge simulation
-- REST API: `POST /strategies/parse`, `POST/GET /strategies`, `POST/GET /backtests`
+- Backtest dashboard: choose strategy, period, costs and challenge (or none); equity curve in $ and in R,
+  key metrics, challenge pass rate, trade list, a **"basis of this test"** card (data, rules in plain language,
+  assumptions) and an **insights** card (average result by weekday, month, direction, exit reason and year,
+  with an explicit overfitting warning)
+- All runs are stored per user and can be reopened
+- **Live view on the dashboard:** today's 5-minute candles (Yahoo Finance via yfinance, refreshed every minute) with
+  the strategy drawn on top – reference range, long/short trigger levels, entry window, stop, target, entry/exit –
+  and a status ("waiting for breakout", "long open +0.4 R", "filtered: range too wide"). Display only, no orders.
+- REST API: `POST /strategies/parse`, `POST/GET /strategies`, `POST/GET /backtests`, `GET /backtests/{id}`, `GET /live/{strategy_id}`
 
 ## Results so far (reference strategy)
 The reference strategy is a London-morning GBPUSD breakout of the Asian range (01:00–08:59 Berlin time),
@@ -54,9 +62,11 @@ flat at 11:30, 0.5 % risk per trade.
 | Evaluation | Result |
 |---|---|
 | LLM parser on the full strategy document | **16 / 16 values correct**, no invented values, all unsupported modules reported |
+| LLM parser evaluation (`backend/eval/parser_eval.py`, 6 cases incl. English, other timezone, missing values, unsupported market, prompt injection) | **108 / 108 fields correct, 6 / 6 cases** – small, self-written test set, so a first signal rather than proof |
 | Backtest GBPUSD 2016–2025 | 1,440 trades, win rate 42 %, **avg −0.05 R after 1 pip costs** (+0.001 R before costs) |
 | Risk engine, 100k account | −6.2 %, own 6 % drawdown pause triggered in Sept 2017 (prevented further losses) |
 | FTMO 2-Step, 120 monthly starts | **0 % passed** – never failed by FTMO rules, always stopped by the trader's own drawdown pause first |
+| Insights by weekday | Tuesday is the only positive day (+0.04 R), Friday the weakest (−0.12 R) – a hint, not proof (see overfitting warning) |
 
 **Interpretation:** trading this breakout *every day* is break-even before costs and unprofitable after costs.
 That is exactly the honest answer the tool is built to give. The original strategy relies on an LLM choosing
@@ -70,7 +80,7 @@ test (see limitations).
 | LLM | OpenRouter via the OpenAI SDK (Chat Completions, function calling) |
 | Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS |
 | Database & auth | Supabase (Postgres, Row Level Security, Google OAuth) |
-| Market data | HistData.com M1 CSV (not included in the repo, ~1 GB) |
+| Market data | HistData.com M1 CSV for backtests (not included in the repo, ~1 GB); Yahoo Finance via yfinance for the live view |
 
 ## Project structure
 ```
@@ -78,20 +88,24 @@ backend/
   main.py              FastAPI app and endpoints
   services/            outside world: auth (JWT), llm, prompts, db (Supabase), market_data (CSV), backtests (orchestration)
   domain/              pure logic, no I/O: strategy (schema), ranges, backtest, risk, challenge
-frontend/aperture/     Next.js app: login, dashboard, strategy editor
+  eval/                LLM parser evaluation (6 test strategies)
+frontend/aperture/     Next.js app: login, dashboard with live chart, strategy editor, backtest results
+supabase/schema.sql    database tables + Row Level Security
+PRESENTATION.md        presentation outline
 ```
 
 ## Running locally
 1. **Market data:** download GBPUSD (and USDJPY) "ASCII 1-Minute Bar Quotes" from HistData.com and unpack to
    `backend/data/HistData/<SYMBOL>/HISTDATA_COM_ASCII_<SYMBOL>_M1<YEAR>/DAT_ASCII_<SYMBOL>_M1_<YEAR>.csv`.
-2. **Supabase:** create a project, enable Google login, create the tables `strategies` and `backtest_runs`
-   with RLS policies (`auth.uid() = user_id`).
-3. **Backend** (`backend/.env`: `OPENROUTER_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`)
+2. **Supabase:** create a project, enable Google login, run [`supabase/schema.sql`](supabase/schema.sql) in the SQL editor
+   (tables `strategies` and `backtest_runs` with Row Level Security).
+3. **Backend** (copy `backend/.env.example` to `backend/.env`: `OPENROUTER_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`)
    ```bash
    cd backend && uv sync && uv run --env-file .env fastapi dev main.py
    ```
-4. **Frontend** (`frontend/aperture/.env.local`: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`,
+4. **Frontend** (copy `frontend/aperture/.env.example` to `.env.local`: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`,
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
+5. **Parser evaluation** (optional): `cd backend && uv run --env-file .env python -m eval.parser_eval`
    ```bash
    cd frontend/aperture && npm install && npm run dev
    ```
@@ -114,10 +128,15 @@ frontend/aperture/     Next.js app: login, dashboard, strategy editor
 - HistData prices are bid-only; spread and commission are approximated with a fixed cost per trade (1 pip).
 
 ## What's next
-- LLM regime filter (news + economic calendar → module choice) with forward testing in an FTMO free trial
-- More building blocks (sweep reversal, fix reversal), more symbols, results dashboard with charts
-- LLM explanation of backtest results using previous runs as context
-- Order execution via cTrader Open API behind the risk engine; self-hosting
+- **Live data from a broker API** (cTrader Open API) instead of Yahoo Finance, alerts when a trigger level is hit
+- **LLM regime filter:** news + economic calendar → choice of module (breakout vs. reversal) or "no trade",
+  logged and evaluated in a forward test in an FTMO free trial against the baselines "always A1", "always A2", random
+- **Pattern & condition analysis done properly:** find conditions under which the strategy works (weekday, range
+  width, volatility, news days) – but only accept a rule if it holds on out-of-sample years and in the forward test
+- **LLM explanation of backtest results** using the user's previous runs as context (retrieval over own data)
+- **Parameter comparison:** run variants (e.g. target 1 R / 1.5 R / 2 R) side by side
+- More building blocks (sweep reversal, fix reversal), more symbols, PDF upload, multi-language UI
+- Order execution via cTrader Open API behind the risk engine; self-hosting on an own server
 
 ## Development notes
 I built this project while learning Python and Next.js, with an AI assistant acting as tutor. Parts written

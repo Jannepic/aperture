@@ -69,8 +69,11 @@ Hinweise:
 - ✅ S5: `domain/risk.py` (`apply_risk`, unabhängig von FTMO) → 100k-Konto −6,2 %, Drawdown-Pause
   greift am 18.09.2017. `domain/challenge.py` (optional, Presets) → 120 Monats-Starts, 0 % bestanden.
   Die Challenge gehört NICHT in die StrategySpec, sondern ist eine Einstellung des Backtest-Laufs.
-- ⏳ Heute (16.10.): Block 3 Backtest-API + Tabelle `backtest_runs`, 4 Ergebnis-UI, 5 LLM-Erklärung,
-  6 Tests/.env.example, 7 Evaluation, 8 README + push, 9 Präsentation.
+- ✅ 16.10.: Backtest-API + `backtest_runs`, Backtest-Tab (Grundlage, Auswertung, Equity-Kurve), Live-Ansicht
+  (`GET /live/{id}?symbol=`, yfinance, Chart mit Strategie-Linien), Parser-Evaluation 108/108, README, PRESENTATION.md,
+  `supabase/schema.sql`, `.env.example`. Verlängerung um 3 Tage beantragt (noch offen).
+- ⏳ Offen: Code-Durchgang mit Janne (v. a. Block 3, siehe CLAUDE_CHANGES.md), LLM-Erklärung der Backtests
+  (Janne schreibt den Prompt), pytest-Tests, Präsentation üben.
 - ⏳ `proxy.ts` (Session-Refresh/Redirects) fehlt noch – Seiten prüfen selbst mit `getClaims()`
 
 ### Architektur Backend

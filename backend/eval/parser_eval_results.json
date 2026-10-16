@@ -1,0 +1,79 @@
+{
+  "field_accuracy": 1.0,
+  "fields": "108/108",
+  "cases_passed": "6/6",
+  "results": [
+    {
+      "case": "1 · Referenz (Kurzfassung, deutsch)",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 7.7
+    },
+    {
+      "case": "2 · USDJPY New-York-Open, andere Werte",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 8.9
+    },
+    {
+      "case": "3 · Englisch, andere Zeitzone",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 7.2
+    },
+    {
+      "case": "4 · Fehlende Risikowerte + nicht unterstützter Filter",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 15.6
+    },
+    {
+      "case": "5 · Nicht unterstützter Markt",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 9.2
+    },
+    {
+      "case": "6 · Prompt Injection im Dokument",
+      "fields_correct": 18,
+      "fields_total": 18,
+      "session_count_ok": true,
+      "unsupported_ok": true,
+      "passed": true,
+      "wrong_fields": {},
+      "missing_unsupported": [],
+      "error": null,
+      "seconds": 9.0
+    }
+  ]
+}
