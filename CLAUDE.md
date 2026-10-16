@@ -165,6 +165,12 @@ dort zählt Tempo. Bei Stufe 🧠 zählt Verständnis.
 
 Konzept → Ein-/Ausgabe skizzieren → ich code → Review → Test → 2 Sätze in `LEARNINGS.md` → Commit.
 
+### Vermerk-Pflicht
+
+Jede Code- oder Datei-Änderung von Claude wird **sofort** in `CLAUDE_CHANGES.md` eingetragen
+(Datum/Uhrzeit, Datei, was, warum, ob mit „mach du“). Auf die Frage „Was hast du geändert?“ immer
+mit Datei + Zeile antworten.
+
 ### Erlaubte Ausnahmen
 
 - Diese `CLAUDE.md` pflegen, wenn ich darum bitte.

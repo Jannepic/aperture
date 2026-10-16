@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -28,8 +29,14 @@ def load_year_m1(symbol: str, year: int) -> pd.DataFrame:
 
 def load_candles(symbol: str, years: list[int], timeframe: str = "5min") -> pd.DataFrame:
     """M1-Daten mehrerer Jahre laden und zu größeren Kerzen (Standard: M5) zusammenfassen."""
-    m1 = pd.concat([load_year_m1(symbol, year) for year in years]).sort_index()
+    return _load_candles_cached(symbol, tuple(sorted(years)), timeframe)
 
+
+# Das Laden von 10 Jahren dauert einige Sekunden. Der Cache merkt sich das Ergebnis pro
+# (Symbol, Jahre, Zeitrahmen) im Arbeitsspeicher – ab dem zweiten Backtest geht es sofort.
+@lru_cache(maxsize=8)
+def _load_candles_cached(symbol: str, years: tuple[int, ...], timeframe: str) -> pd.DataFrame:
+    m1 = pd.concat([load_year_m1(symbol, year) for year in years]).sort_index()
     candles = m1.resample(timeframe).agg(
         {"open": "first", "high": "max", "low": "min", "close": "last"}
     )

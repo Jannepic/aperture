@@ -82,7 +82,7 @@ def check_phase(
     start_balance: float,
 ) -> PhaseResult:
     """Eine Phase ab start_date durchspielen – Tag für Tag gegen die Regeln der Prop-Firm."""
-    report = apply_risk([t for t in trades if t.date >= start_date], limits, start_balance)
+    report = apply_risk([t for t in trades if t.date >= start_date], limits, start_balance, stop_when_paused=True)
 
     target = start_balance * (1 + phase.profit_target_pct / 100)
     loss_floor = start_balance * (1 - phase.max_loss_pct / 100)

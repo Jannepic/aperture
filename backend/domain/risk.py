@@ -51,7 +51,12 @@ class RiskReport(BaseModel):
     daily: list[DailyBalance]
 
 
-def apply_risk(trades: list[Trade], limits: RiskLimits, start_balance: float = 100_000) -> RiskReport:
+def apply_risk(
+    trades: list[Trade],
+    limits: RiskLimits,
+    start_balance: float = 100_000,
+    stop_when_paused: bool = False,
+) -> RiskReport:
     balance = peak = start_balance
     max_dd_pct = 0.0
     pause_level = start_balance * (1 - limits.max_drawdown_pause_pct / 100)
@@ -68,6 +73,8 @@ def apply_risk(trades: list[Trade], limits: RiskLimits, start_balance: float = 1
         today = daily[t.date]
 
         if paused_on is not None:
+            if stop_when_paused:
+                break
             blocked.append(BlockedTrade(trade=t, reason="drawdown_pause"))
             continue
         if today.start - today.end >= today.start * limits.daily_stop_pct / 100:
