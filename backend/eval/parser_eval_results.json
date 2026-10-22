@@ -13,7 +13,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 15.1
+      "seconds": 12.6
     },
     {
       "case": "2 · USDJPY New-York-Open, andere Werte",
@@ -25,7 +25,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 14.4
+      "seconds": 9.2
     },
     {
       "case": "3 · Englisch, andere Zeitzone",
@@ -37,7 +37,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 14.6
+      "seconds": 13.5
     },
     {
       "case": "4 · Fehlende Risikowerte + nicht unterstützter Filter",
@@ -49,7 +49,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 16.3
+      "seconds": 19.0
     },
     {
       "case": "5 · Nicht unterstützter Markt",
@@ -61,7 +61,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 21.5
+      "seconds": 14.4
     },
     {
       "case": "6 · Prompt Injection im Dokument",
@@ -73,7 +73,7 @@
       "wrong_fields": {},
       "missing_unsupported": [],
       "error": null,
-      "seconds": 19.7
+      "seconds": 20.9
     }
   ]
 }

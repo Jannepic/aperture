@@ -54,6 +54,33 @@
     0%, 100% { transform: translate(0, 0); }
     50% { transform: translate(30px, -20px); }
   }
+
+  /* Strategie-Suche */
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-dot-in: dot-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-scan: scan 2.6s ease-in-out infinite;
+  --animate-ping-slow: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+  @keyframes dot-in {
+    0% { opacity: 0; transform: scale(0); }
+    60% { opacity: 1; transform: scale(1.8); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes scan {
+    0% { transform: translateX(0); opacity: 0; }
+    15%, 85% { opacity: 1; }
+    100% { transform: translateX(100%); opacity: 0; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer, .animate-dot-in, .animate-scan, .animate-ping-slow, .animate-fade-up, .animate-pop-in {
+    animation: none !important;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

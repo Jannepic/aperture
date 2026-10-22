@@ -12,13 +12,34 @@ export type RiskLimits = {
 };
 
 export type BreakoutModule = {
-  type: "breakout";
+  type?: "breakout"; // ältere Strategien haben kein "type" → Ausbruch
   buffer_pips: number;
   stop: StopType;
   max_stop_pips: number;
   target_r: number;
   breakeven_at_r: number | null;
 };
+
+// A2 Sweep-Umkehr: über Hoch/unter Tief hinaus, dann Schluss zurück in der Spanne → Gegenrichtung
+export type SweepModule = {
+  type: "sweep";
+  sweep_pips: number;
+  stop_buffer_pips: number;
+  max_stop_pips: number;
+  target_r: number;
+  breakeven_at_r: number | null;
+};
+
+export type StrategyModule = BreakoutModule | SweepModule;
+
+export const isSweep = (m: StrategyModule): m is SweepModule => m.type === "sweep";
+
+export function defaultModule(type: "breakout" | "sweep", from?: StrategyModule): StrategyModule {
+  const keep = { max_stop_pips: from?.max_stop_pips ?? 35, target_r: from?.target_r ?? 1.5, breakeven_at_r: from?.breakeven_at_r ?? null };
+  return type === "sweep"
+    ? { type: "sweep", sweep_pips: 3, stop_buffer_pips: 2, ...keep }
+    : { type: "breakout", buffer_pips: 2, stop: "range_middle", ...keep };
+}
 
 // Merkmale aus backend/domain/features.py (FilterFeature in strategy.py)
 export type FilterFeature =
@@ -77,7 +98,7 @@ export type SessionRule = {
   entry_start: string;
   entry_end: string;
   flat_at: string;
-  module: BreakoutModule;
+  module: StrategyModule;
   filters?: FeatureFilter[];
 };
 

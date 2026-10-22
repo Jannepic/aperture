@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import yfinance as yf
 
-from domain.backtest import find_entry, manage_trade
+from domain.backtest import entry_and_stop, manage_trade
 from domain.features import day_features, filter_reason
 from domain.ranges import PIP_SIZE, daily_ranges
 from domain.signals import evaluate_days
@@ -119,10 +119,14 @@ def session_view(
 
     high, low = float(in_range.high.max()), float(in_range.low.min())
     width = round((high - low) / pip, 1)
+    if module.type == "sweep":
+        # Sweep-Umkehr: unter dem Tief „einsammeln“ → Long, über dem Hoch → Short (Einstieg erst beim Schluss zurück in der Spanne)
+        long_trigger, short_trigger = low - module.sweep_pips * pip, high + module.sweep_pips * pip
+    else:
+        long_trigger, short_trigger = high + module.buffer_pips * pip, low - module.buffer_pips * pip
     view["levels"] = {
         "range_high": high, "range_low": low, "range_mid": (high + low) / 2,
-        "long_trigger": high + module.buffer_pips * pip, "short_trigger": low - module.buffer_pips * pip,
-        "width_pips": width,
+        "long_trigger": long_trigger, "short_trigger": short_trigger, "width_pips": width,
     }
 
     if t_now <= session.range_end:
@@ -136,14 +140,16 @@ def session_view(
             return done("filtered", f"{blocked} – heute kein Trade")
 
     rng = daily_ranges(today, session).iloc[-1]
-    entry = find_entry(today, rng.range_high, rng.range_low, session, pip)
-    if entry is None:
+    found = entry_and_stop(today, rng, session, pip)
+    if found is None:
         if t_now < session.entry_end:
-            lt, st = view["levels"]["long_trigger"], view["levels"]["short_trigger"]
-            return done("waiting_breakout", f"Wartet auf Ausbruch: Long über {lt:.5f}, Short unter {st:.5f} (bis {session.entry_end:%H:%M})")
-        return done("no_breakout", "Kein Ausbruch im Einstiegsfenster – heute kein Trade")
+            if module.type == "sweep":
+                return done("waiting_breakout", f"Wartet auf Sweep: über {short_trigger:.5f} → Short, unter {long_trigger:.5f} → Long, "
+                                                f"jeweils erst beim Schluss zurück in der Spanne (bis {session.entry_end:%H:%M})")
+            return done("waiting_breakout", f"Wartet auf Ausbruch: Long über {long_trigger:.5f}, Short unter {short_trigger:.5f} (bis {session.entry_end:%H:%M})")
+        return done("no_breakout", f"Kein {'Sweep' if module.type == 'sweep' else 'Ausbruch'} im Einstiegsfenster – heute kein Trade")
 
-    stop = float(rng.range_mid if module.stop == "range_middle" else (rng.range_low if entry.direction == "long" else rng.range_high))
+    entry, stop = found
     risk = abs(entry.price - stop)
     stop_pips = float(round(risk / pip, 1))
     sign = 1 if entry.direction == "long" else -1

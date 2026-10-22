@@ -1,8 +1,9 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from domain.strategy import StrategySpec
 from services.auth import get_current_user
@@ -10,6 +11,7 @@ from services.llm import parse_strategy
 from services.backtests import BacktestSettings, ensure_insights, run_full_backtest
 from services.db import get_db
 from services.patterns import pattern_report
+from services.search import get_job, latest_job, run_holdout, start_search
 from services.live import live_view
 from services.replay import replay_view
 
@@ -147,3 +149,39 @@ def patterns(strategy_id: str, session: str | None = None, user: dict = Depends(
         return pattern_report(StrategySpec.model_validate(rows[0]["spec"]), session)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+class SearchRequest(BaseModel):
+    symbols: list[Literal["GBPUSD", "USDJPY"]] = Field(default=["GBPUSD", "USDJPY"], min_length=1)
+    cost_pips: float = Field(default=1.0, ge=0, le=10)
+
+
+@app.post("/search")
+def search_start(body: SearchRequest, user: dict = Depends(get_current_user)):
+    """Strategie-Suche im Hintergrund starten (läuft schon eine → diese zurückgeben)."""
+    return start_search(user["sub"], sorted(set(body.symbols)), body.cost_pips).public()
+
+
+@app.get("/search/latest")
+def search_latest(user: dict = Depends(get_current_user)):
+    job = latest_job(user["sub"])
+    return job.public() if job else None
+
+
+@app.get("/search/{job_id}")
+def search_status(job_id: str, user: dict = Depends(get_current_user)):
+    try:
+        return get_job(job_id, user["sub"]).public()
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/search/{job_id}/holdout/{candidate_id}")
+def search_holdout(job_id: str, candidate_id: str, user: dict = Depends(get_current_user)):
+    """Endtest eines Kandidaten auf den gesperrten Jahren – einmal, Ergebnis wird gemerkt."""
+    try:
+        return run_holdout(get_job(job_id, user["sub"]), candidate_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))

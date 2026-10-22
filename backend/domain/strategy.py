@@ -1,7 +1,7 @@
 from datetime import time
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Discriminator, Field, Tag, field_validator, model_validator
 
 
 class RiskLimits(BaseModel):
@@ -18,6 +18,32 @@ class BreakoutModule(BaseModel):
     max_stop_pips: float = Field(gt=0)
     target_r: float = Field(gt=0)
     breakeven_at_r: float | None = Field(default=None, gt=0)
+
+
+class SweepModule(BaseModel):
+    """A2 Sweep-Umkehr: Der Kurs sticht im Einstiegsfenster mindestens `sweep_pips` über das Spannen-Hoch (unter das
+    Tief) und SCHLIESST danach wieder innerhalb der Spanne → Einstieg in die Gegenrichtung zum Schlusskurs.
+    Stop hinter dem Extrem seit Einstiegsbeginn + `stop_buffer_pips`."""
+
+    type: Literal["sweep"] = "sweep"
+    sweep_pips: float = Field(gt=0)
+    stop_buffer_pips: float = Field(ge=0)
+    max_stop_pips: float = Field(gt=0)
+    target_r: float = Field(gt=0)
+    breakeven_at_r: float | None = Field(default=None, gt=0)
+
+
+def _module_type(value) -> str:
+    """Welcher Baustein? Fehlt "type" (ältere Strategien, LLM), ist es der Ausbruch."""
+    if isinstance(value, dict):
+        return value.get("type", "breakout")
+    return getattr(value, "type", "breakout")
+
+
+Module = Annotated[
+    Annotated[BreakoutModule, Tag("breakout")] | Annotated[SweepModule, Tag("sweep")],
+    Discriminator(_module_type),
+]
 
 
 # Merkmale aus domain/features.py, nach denen gefiltert werden kann (nur Daten, die bei Einstiegsbeginn feststehen)
@@ -69,7 +95,7 @@ class SessionRule(BaseModel):
     entry_start: time
     entry_end: time
     flat_at: time
-    module: BreakoutModule
+    module: Module
     filters: list[FeatureFilter] = Field(default_factory=list)
 
     @field_validator("range_start", "range_end", "entry_start", "entry_end", "flat_at")

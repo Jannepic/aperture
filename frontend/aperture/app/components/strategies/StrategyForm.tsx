@@ -3,7 +3,11 @@
 import {
   emptySession,
   FEATURE_INFO,
+  defaultModule,
+  isSweep,
   type BreakoutModule,
+  type StrategyModule,
+  type SweepModule,
   type FeatureFilter,
   type FilterFeature,
   type RiskLimits,
@@ -82,8 +86,8 @@ export default function StrategyForm({
       sessions: spec.sessions.map((s, i) => (i === index ? { ...s, ...patch } : s)),
     });
 
-  const setModule = (index: number, patch: Partial<BreakoutModule>) =>
-    setSession(index, { module: { ...spec.sessions[index].module, ...patch } });
+  const setModule = (index: number, patch: Partial<BreakoutModule> | Partial<SweepModule>) =>
+    setSession(index, { module: { ...spec.sessions[index].module, ...patch } as StrategyModule });
 
   const filtersOf = (index: number) => spec.sessions[index].filters ?? [];
   const setFilter = (index: number, fi: number, patch: Partial<FeatureFilter>) =>
@@ -219,31 +223,73 @@ export default function StrategyForm({
             </Field>
           </div>
 
-          <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-wider text-fuchsia-200/80">Baustein: Ausbruch</p>
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            <Field label="Puffer (Pips)">
-              <NumberInput value={session.module.buffer_pips} onChange={(v) => setModule(i, { buffer_pips: v ?? 0 })} />
-            </Field>
-            <Field label="Stop">
-              <select
-                className={inputClass}
-                value={session.module.stop}
-                onChange={(e) => setModule(i, { stop: e.target.value as BreakoutModule["stop"] })}
-              >
-                <option value="range_middle">Mitte der Spanne</option>
-                <option value="range_opposite">Andere Seite</option>
-              </select>
-            </Field>
-            <Field label="Max. Stop (Pips)">
-              <NumberInput value={session.module.max_stop_pips} onChange={(v) => setModule(i, { max_stop_pips: v ?? 0 })} />
-            </Field>
-            <Field label="Ziel (R)">
-              <NumberInput value={session.module.target_r} onChange={(v) => setModule(i, { target_r: v ?? 0 })} />
-            </Field>
-            <Field label="Breakeven ab (R)" hint="optional">
-              <NumberInput allowEmpty value={session.module.breakeven_at_r} onChange={(v) => setModule(i, { breakeven_at_r: v })} />
-            </Field>
+          <div className="mb-3 mt-6 flex flex-wrap items-center gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200/80">Baustein</p>
+            <div className="flex gap-1 rounded-lg bg-white/5 p-1 text-xs ring-1 ring-white/10">
+              {([["breakout", "A1 Ausbruch"], ["sweep", "A2 Sweep-Umkehr"]] as const).map(([type, label]) => {
+                const active = (isSweep(session.module) ? "sweep" : "breakout") === type;
+                return (
+                  <button
+                    key={type}
+                    onClick={() => !active && setSession(i, { module: defaultModule(type, session.module) })}
+                    className={`rounded-md px-2.5 py-1 transition ${active ? "bg-white/15 text-white" : "text-white/55 hover:text-white"}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+          {isSweep(session.module) ? (
+            <>
+              <p className="mb-3 text-[11px] text-white/45">
+                Sticht der Kurs im Einstiegsfenster über das Hoch (unter das Tief) und schließt danach wieder in der Spanne,
+                wird in die Gegenrichtung eingestiegen. Stop hinter dem Extrem des Sweeps.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                <Field label="Sweep mind. (Pips)" hint="über Hoch / unter Tief">
+                  <NumberInput value={session.module.sweep_pips} onChange={(v) => setModule(i, { sweep_pips: v ?? 0 })} />
+                </Field>
+                <Field label="Stop-Puffer (Pips)" hint="hinter dem Extrem">
+                  <NumberInput value={session.module.stop_buffer_pips} onChange={(v) => setModule(i, { stop_buffer_pips: v ?? 0 })} />
+                </Field>
+                <Field label="Max. Stop (Pips)">
+                  <NumberInput value={session.module.max_stop_pips} onChange={(v) => setModule(i, { max_stop_pips: v ?? 0 })} />
+                </Field>
+                <Field label="Ziel (R)">
+                  <NumberInput value={session.module.target_r} onChange={(v) => setModule(i, { target_r: v ?? 0 })} />
+                </Field>
+                <Field label="Breakeven ab (R)" hint="optional">
+                  <NumberInput allowEmpty value={session.module.breakeven_at_r} onChange={(v) => setModule(i, { breakeven_at_r: v })} />
+                </Field>
+              </div>
+            </>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              <Field label="Puffer (Pips)">
+                <NumberInput value={session.module.buffer_pips} onChange={(v) => setModule(i, { buffer_pips: v ?? 0 })} />
+              </Field>
+              <Field label="Stop">
+                <select
+                  className={inputClass}
+                  value={session.module.stop}
+                  onChange={(e) => setModule(i, { stop: e.target.value as BreakoutModule["stop"] })}
+                >
+                  <option value="range_middle">Mitte der Spanne</option>
+                  <option value="range_opposite">Andere Seite</option>
+                </select>
+              </Field>
+              <Field label="Max. Stop (Pips)">
+                <NumberInput value={session.module.max_stop_pips} onChange={(v) => setModule(i, { max_stop_pips: v ?? 0 })} />
+              </Field>
+              <Field label="Ziel (R)">
+                <NumberInput value={session.module.target_r} onChange={(v) => setModule(i, { target_r: v ?? 0 })} />
+              </Field>
+              <Field label="Breakeven ab (R)" hint="optional">
+                <NumberInput allowEmpty value={session.module.breakeven_at_r} onChange={(v) => setModule(i, { breakeven_at_r: v })} />
+              </Field>
+            </div>
+          )}
 
           <p className="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-fuchsia-200/80">Filter</p>
           <p className="mb-3 text-[11px] text-white/45">

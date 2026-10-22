@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { humanizeFeatures, type BreakoutModule } from "@/app/components/strategies/types";
+import { humanizeFeatures, isSweep, type StrategyModule } from "@/app/components/strategies/types";
 
 export type LiveCandle = { time: string; open: number; high: number; low: number; close: number };
 export type LiveSession = {
@@ -134,7 +134,7 @@ export default function LiveChart({
   layers?: Layers;
   opens?: MarketOpen[];
   signals?: DaySignal[];
-  modules?: Record<string, BreakoutModule>; // Regeln je Sitzung (für die Was-wäre-wenn-Vorschau)
+  modules?: Record<string, StrategyModule>; // Regeln je Sitzung (für die Was-wäre-wenn-Vorschau)
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -276,7 +276,8 @@ export default function LiveChart({
   const previews = !layers.preview ? [] : sessions.flatMap((s) => {
     const m = modules[s.session];
     const l = s.levels ?? {};
-    if (!m || s.status !== "waiting_breakout" || !s.times || !visible(s.times.entry_start, s.times.flat_at)) return [];
+    // nur A1: beim Sweep stehen Einstieg und Stop erst fest, wenn der Sweep passiert ist
+    if (!m || isSweep(m) || s.status !== "waiting_breakout" || !s.times || !visible(s.times.entry_start, s.times.flat_at)) return [];
     if (l.long_trigger == null || l.short_trigger == null || l.range_mid == null || l.range_high == null || l.range_low == null) return [];
     const { long_trigger, short_trigger, range_mid, range_high, range_low } = l;
     const times = s.times;

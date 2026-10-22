@@ -1,5 +1,5 @@
 import type { BacktestRun } from "@/app/components/backtests/types";
-import { describeFilter, type StrategySpec } from "@/app/components/strategies/types";
+import { describeFilter, isSweep, type StrategySpec } from "@/app/components/strategies/types";
 
 const hhmm = (t: string) => t.slice(0, 5);
 const CHALLENGE_LABEL = { ftmo_2step: "FTMO 2-Step", ftmo_1step: "FTMO 1-Step" } as const;
@@ -36,9 +36,17 @@ export default function BasisCard({ run, spec }: { run: BacktestRun; spec?: Stra
         const m = s.module;
         return [
           `${s.name} (${s.symbol}): Referenz-Spanne ${hhmm(s.range_start)}–${hhmm(s.range_end)}, gehandelt nur bei ${s.min_range_pips}–${s.max_range_pips} Pips Breite`,
-          `Einstieg ${hhmm(s.entry_start)}–${hhmm(s.entry_end)}: erste 5-Min-Kerze, die ${m.buffer_pips} Pips über dem Hoch (Long) bzw. unter dem Tief (Short) schließt`,
-          `Stop ${m.stop === "range_middle" ? "in der Mitte der Spanne" : "an der anderen Seite der Spanne"} (max. ${m.max_stop_pips} Pips, sonst kein Trade), Ziel ${m.target_r} R` +
-            (m.breakeven_at_r ? `, Stop auf Einstand ab +${m.breakeven_at_r} R` : ""),
+          ...(isSweep(m)
+            ? [
+                `A2 Sweep-Umkehr ${hhmm(s.entry_start)}–${hhmm(s.entry_end)}: Kurs sticht mind. ${m.sweep_pips} Pips über das Hoch (unter das Tief), danach schließt eine 5-Min-Kerze wieder in der Spanne → Short (Long) zum Schlusskurs`,
+                `Stop ${m.stop_buffer_pips} Pips hinter dem Extrem des Sweeps (max. ${m.max_stop_pips} Pips, sonst kein Trade), Ziel ${m.target_r} R` +
+                  (m.breakeven_at_r ? `, Stop auf Einstand ab +${m.breakeven_at_r} R` : ""),
+              ]
+            : [
+                `Einstieg ${hhmm(s.entry_start)}–${hhmm(s.entry_end)}: erste 5-Min-Kerze, die ${m.buffer_pips} Pips über dem Hoch (Long) bzw. unter dem Tief (Short) schließt`,
+                `Stop ${m.stop === "range_middle" ? "in der Mitte der Spanne" : "an der anderen Seite der Spanne"} (max. ${m.max_stop_pips} Pips, sonst kein Trade), Ziel ${m.target_r} R` +
+                  (m.breakeven_at_r ? `, Stop auf Einstand ab +${m.breakeven_at_r} R` : ""),
+              ]),
           `Spätestens ${hhmm(s.flat_at)} wird geschlossen`,
           ...(s.filters ?? []).map((f) => `Filter: ${describeFilter(f)}`),
         ];

@@ -103,6 +103,45 @@ def find_entry(
     return None
 
 
+def find_sweep_entry(
+    day: pd.DataFrame,
+    range_high: float,
+    range_low: float,
+    session: SessionRule,
+    pip: float,
+) -> tuple[Entry, float] | None:
+    """A2: erste Kerze im Einstiegsfenster, die nach einem Sweep über Hoch (unter Tief) wieder IN der Spanne schließt.
+    Gibt (Einstieg, Stop) zurück. Sweep über Hoch → Short, Sweep unter Tief → Long; bei beidem zählt zuerst das Hoch."""
+    m = session.module
+    window = day.between_time(session.entry_start, session.entry_end, inclusive="left")
+    candle_length = day.index.to_series().diff().min()
+    swept_high = swept_low = False
+    extreme_high, extreme_low = float("-inf"), float("inf")
+    for start, c in window.iterrows():
+        extreme_high, extreme_low = max(extreme_high, c["high"]), min(extreme_low, c["low"])
+        swept_high |= c["high"] >= range_high + m.sweep_pips * pip
+        swept_low |= c["low"] <= range_low - m.sweep_pips * pip
+        if swept_high and c["close"] < range_high:
+            return Entry("short", start + candle_length, float(c["close"])), extreme_high + m.stop_buffer_pips * pip
+        if swept_low and c["close"] > range_low:
+            return Entry("long", start + candle_length, float(c["close"])), extreme_low - m.stop_buffer_pips * pip
+    return None
+
+
+def entry_and_stop(day: pd.DataFrame, row, session: SessionRule, pip: float) -> tuple[Entry, float] | None:
+    """Einstieg + Stop je nach Baustein – benutzt von Backtest, Signalen (Replay/Live) und Live-Ansicht."""
+    module = session.module
+    if module.type == "sweep":
+        return find_sweep_entry(day, row.range_high, row.range_low, session, pip)
+    entry = find_entry(day, row.range_high, row.range_low, session, pip)
+    if entry is None:
+        return None
+    if module.stop == "range_middle":
+        return entry, float(row.range_mid)
+    # "range_opposite": Long → Stop am Tief, Short → Stop am Hoch
+    return entry, float(row.range_low if entry.direction == "long" else row.range_high)
+
+
 class Exit(NamedTuple):
     time: pd.Timestamp
     price: float
@@ -194,18 +233,13 @@ def run_backtest(
                     skip("filtered", reason)
                     continue
 
-            # 2. Ausbruch suchen
+            # 2. Einstieg suchen (Ausbruch oder Sweep-Umkehr) + 3. Stop
             day = days[day_date]
-            entry = find_entry(day, row.range_high, row.range_low, session, pip)
-            if entry is None:
+            found = entry_and_stop(day, row, session, pip)
+            if found is None:
                 skip("no_breakout")
                 continue
-
-            # 3. Stop festlegen und prüfen
-            if module.stop == "range_middle":
-                stop = row.range_mid
-            else:  # "range_opposite": Long → Stop am Tief, Short → Stop am Hoch
-                stop = row.range_low if entry.direction == "long" else row.range_high
+            entry, stop = found
             risk = abs(entry.price - stop)
             stop_pips = round(risk / pip, 1)
             if stop_pips > module.max_stop_pips:

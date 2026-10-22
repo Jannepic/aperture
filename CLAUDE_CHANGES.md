@@ -5,6 +5,53 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 22.10.2026
 
+### 17:59 – A2-Baustein Sweep-Umkehr („ja bau den A2-Baustein für die Suche“)
+Regel (Standard-Definition, PDF-Wortlaut konnte nicht gelesen werden): im Einstiegsfenster mind. `sweep_pips` über Hoch
+(unter Tief), danach Schluss zurück in der Spanne → Gegenrichtung zum Schlusskurs; Stop `stop_buffer_pips` hinter dem
+Extrem seit Einstiegsbeginn; bei Sweep auf beiden Seiten zählt zuerst das Hoch.
+- `backend/domain/strategy.py` Z. 23–48: `SweepModule`, `_module_type` + `Module` (Discriminated Union; ohne "type" →
+  Ausbruch, alte Strategien bleiben gültig); `SessionRule.module: Module`
+- `backend/domain/backtest.py` Z. 106: `find_sweep_entry`; Z. 131: `entry_and_stop` (Einstieg + Stop für beide Bausteine
+  an EINER Stelle); `run_backtest` nutzt es (Z. 238)
+- `backend/domain/signals.py` Z. 80, `backend/services/live.py` Z. 143: ebenfalls `entry_and_stop`; Live-Linien und
+  Status-Text für den Sweep („Wartet auf Sweep: über … → Short, unter … → Long“)
+- `backend/domain/fastbacktest.py` – `Params.kind/sweep_pips/stop_buffer_pips` (Z. 62), vektorisierter Sweep (Z. 142),
+  `params_of` für beide Bausteine; Testblock jetzt 10 Varianten (4× A2) – alle Trade für Trade identisch
+- `backend/domain/search.py` – `SWEEP_GRID` (576 Kombis/Zeitplan, Z. 73), `KIND_LABEL`, `base_params(kinds)`,
+  `module_of`, `describe`/`to_spec`/`evaluate` für beide; Gruppen + Kandidaten mit `kind`
+- `frontend/.../strategies/types.ts` Z. 24–45: `SweepModule`, `StrategyModule`, `isSweep`, `defaultModule`
+- `frontend/.../strategies/StrategyForm.tsx` Z. 225 ff.: Umschalter A1/A2 mit eigenen Feldern
+- `frontend/.../backtests/BasisCard.tsx`: Regeltext für A2; `live/LiveChart.tsx`: Was-wäre-wenn nur für A1;
+  `search/types.ts` + `CandidateCard.tsx`: Abzeichen „A1 Ausbruch“/„A2 Sweep-Umkehr“; `SearchWorkbench.tsx`: Texte
+- Geprüft: Schema (ohne type → A1, ungültig → abgelehnt), Parser 108/108, Backtest/Replay/Live mit A2-Strategie
+  konsistent; Suche jetzt 15.414 Varianten in ~62 s, Zufallsgrenze t ≈ 4,39. Auffällig: A2 GBPUSD Morgensitzung
+  dev +0,335 R (t 2,63) → val −0,203 R („zerfällt“)
+
+### 17:49 – Strategie-Suche: schneller Backtest, Such-Engine, Tab „Suche“ („ja leg los mit a, b und c … schön optisch mit animationen“)
+- `backend/domain/fastbacktest.py` – neu, **a**: vektorisierter Backtest. `Timing`/`DayGrid`/`Params` (Z. 24–60),
+  `build_grid` (Z. 68: Tage × 5-Min-Slots einmal pro Zeitplan), `simulate` (Z. 117: alle Tage gleichzeitig, Schleife
+  nur über ~30 Slots – gleiche Regeln wie `run_backtest`), `summarize` (Z. 207), `timing_of`/`params_of`;
+  Testblock vergleicht 6 Varianten Trade für Trade mit `run_backtest`: identisch, 3 ms statt ~1,7 s
+- `backend/domain/search.py` – neu, **b**: `TIMINGS` (6 Zeitpläne, Z. 47), `GRID` (576 Parameter-Kombis, Z. 56),
+  `candidate_filters` (Grenzen nur aus dev, Z. 79), `run_search` (Z. 168: Basis → Filter für Top 30 → Prüfung der
+  Top 40 auf val, verteilt auf Märkte/Zeitpläne, doppelte Varianten entfernt), Zufallsgrenze √(2·ln N),
+  Urteil hält/schwach/zerfällt, `to_spec` (Kandidat → StrategySpec), `evaluate` (Endtest)
+- `backend/services/search.py` – neu: Hintergrund-Job im Thread (`Job`, `start_search`, `get_job`, `latest_job`,
+  `run_holdout` – Endtest wird gemerkt), Raster-Cache, gleichmäßige Punkt-Stichprobe für die Grafik
+- `backend/main.py` Z. 159–190: `POST /search`, `GET /search/latest`, `GET /search/{id}`,
+  `POST /search/{id}/holdout/{candidate_id}`; Imports `Literal`, `Field`
+- `frontend/aperture/app/globals.css` – Animationen `shimmer`, `dot-in`, `scan`, `ping-slow` + prefers-reduced-motion
+- `frontend/aperture/app/search/page.tsx`, `app/components/search/` (`types.ts`, `SearchWorkbench.tsx`,
+  `ScatterPlot.tsx`, `CandidateCard.tsx`) – neu, **c**: Kopf mit schwebenden Lichtern + Datensplit-Leiste,
+  Ablauf-Schritte mit pulsierendem aktiven Schritt, Fortschrittsbalken mit Schimmer, hochzählende Zahlen,
+  Punktwolke (Punkte poppen auf, Radar-Scan, steigende „Zufallsgrenze“), Ergebnis-Kacheln, ehrlicher Hinweis,
+  Kandidaten-Karten (Suche/Prüfung/Endtest, Jahres-Balken, Endtest mit Bestätigungsdialog, „Als Strategie speichern“)
+- `frontend/aperture/app/components/NavTabs.tsx` – Tab „Suche“
+- Sichtprüfung über eine temporäre Seite `app/auth/preview-search` mit echten Suchdaten (danach gelöscht);
+  dabei behoben: Hydration-Warnung (Koordinaten gerundet), leerer Streifen unter der Grafik, „2023–2100“
+- Ergebnis: 8.502 Varianten in ~25 s (erste Suche ~55 s inkl. Raster), Zufallsgrenze t ≈ 4,25, bester t 2,99;
+  4 von 12 Kandidaten halten auf 2020–22; Endtest Kandidat 1 (USDJPY NY-Öffnung): +0,018 R, t 0,16
+
 ### 16:25 – Filter auch in Live-Ansicht und Replay („Erledige diese Aufgabe hier: Filter-Bausteine in Live-Ansicht und Replay prüfen“)
 - `backend/domain/features.py` – Z. 15: `MIN_MINUTES` statt `MIN_CANDLES` (Vortag zählt nach Minuten → klappt mit
   M5 und Stundenkerzen, Z. 74–75); `day_features(..., history_utc=None)` (Z. 85–96): Vortage optional aus anderen Kerzen

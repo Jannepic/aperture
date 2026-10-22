@@ -4,7 +4,7 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel
 
-from domain.backtest import find_entry, manage_trade
+from domain.backtest import entry_and_stop, manage_trade
 from domain.features import filter_reason
 from domain.ranges import PIP_SIZE, daily_ranges
 from domain.strategy import SessionRule
@@ -77,16 +77,14 @@ def evaluate_day(
             return DaySignal(**base, status="filtered", reason=blocked)
 
     rng = daily_ranges(day, session).iloc[-1]
-    entry = find_entry(day, rng.range_high, rng.range_low, session, pip)
-    if entry is None:
+    found = entry_and_stop(day, rng, session, pip)
+    what = "Sweep" if module.type == "sweep" else "Ausbruch"
+    if found is None:
         if now is not None and now < session.entry_end:
-            return DaySignal(**base, status="waiting", reason="Wartet auf Ausbruch")
-        return DaySignal(**base, status="no_breakout", reason="Kein Ausbruch")
+            return DaySignal(**base, status="waiting", reason=f"Wartet auf {what}")
+        return DaySignal(**base, status="no_breakout", reason=f"Kein {what}")
 
-    if module.stop == "range_middle":
-        stop = float(rng.range_mid)
-    else:
-        stop = float(rng.range_low if entry.direction == "long" else rng.range_high)
+    entry, stop = found
     risk = abs(entry.price - stop)
     stop_pips = round(risk / pip, 1)
     sign = 1 if entry.direction == "long" else -1
