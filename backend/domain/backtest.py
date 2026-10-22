@@ -5,6 +5,7 @@ import pandas as pd
 from pydantic import BaseModel
 
 from domain.features import day_features, filter_reason
+from domain.instruments import cost_in_pips
 from domain.ranges import PIP_SIZE, daily_ranges
 from domain.strategy import SessionRule, StrategySpec
 
@@ -197,10 +198,11 @@ def manage_trade(
 def run_backtest(
     candles_by_symbol: dict[str, pd.DataFrame],
     spec: StrategySpec,
-    cost_pips: float = 1.0,
+    cost_pips: float | None = 1.0,
     start: date | None = None,
 ) -> BacktestResult:
-    """`start`: Tage davor nur als Vorlauf benutzen (z. B. für die 50-Tage-Werte der Filter), nicht handeln."""
+    """`start`: Tage davor nur als Vorlauf benutzen (z. B. für die 50-Tage-Werte der Filter), nicht handeln.
+    `cost_pips=None`: Standardkosten je Markt (domain/instruments.py, bei Indizes/Metallen abhängig vom Kurs)."""
     trades: list[Trade] = []
     skipped: list[SkippedDay] = []
 
@@ -253,7 +255,8 @@ def run_backtest(
 
             # 5. Ergebnis in R, abzüglich Kosten
             gross_r = sign * (exit_.price - entry.price) / risk
-            r_multiple = gross_r - cost_pips / stop_pips
+            cost = cost_pips if cost_pips is not None else cost_in_pips(session.symbol, entry.price)
+            r_multiple = gross_r - cost / stop_pips
 
             trades.append(Trade(
                 date=day_date, session=session.name, symbol=session.symbol, direction=entry.direction,

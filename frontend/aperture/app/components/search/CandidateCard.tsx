@@ -95,7 +95,7 @@ export default function CandidateCard({
           </span>
           <div>
             <p className="font-semibold">
-              <span className="mr-2 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-medium">{c.symbol}</span>
+              <span className="mr-2 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-medium" title={c.symbol}>{c.symbol_label ?? c.symbol}</span>
               <span
                 className={`mr-2 rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ${c.kind === "sweep" ? "bg-violet-400/15 text-violet-100 ring-violet-300/30" : "bg-fuchsia-400/15 text-fuchsia-100 ring-fuchsia-300/30"}`}
               >

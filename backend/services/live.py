@@ -6,11 +6,12 @@ import yfinance as yf
 
 from domain.backtest import entry_and_stop, manage_trade
 from domain.features import day_features, filter_reason
+from domain.instruments import INSTRUMENTS, instrument
 from domain.ranges import PIP_SIZE, daily_ranges
 from domain.signals import evaluate_days
 from domain.strategy import SessionRule, StrategySpec
 
-SYMBOLS = list(PIP_SIZE)  
+SYMBOLS = list(INSTRUMENTS)  # alle hinterlegten Märkte (Live braucht keine HistData-Dateien)
 CACHE_SECONDS = 60
 HISTORY_CACHE_SECONDS = 3600
 _cache: dict[str, tuple[float, pd.DataFrame]] = {}
@@ -36,7 +37,7 @@ def fetch_intraday(symbol: str) -> pd.DataFrame:
     if cached and clock.time() - cached[0] < CACHE_SECONDS:
         return cached[1]
 
-    raw = yf.Ticker(f"{symbol}=X").history(period="5d", interval="1m")
+    raw = yf.Ticker(instrument(symbol).yahoo).history(period="5d", interval="1m")
     if raw.empty:
         raise RuntimeError(f"Keine Live-Daten für {symbol}")
     df = raw.rename(columns=str.lower)[["open", "high", "low", "close"]]
@@ -52,7 +53,7 @@ def fetch_history(symbol: str) -> pd.DataFrame:
     cached = _history_cache.get(symbol)
     if cached and clock.time() - cached[0] < HISTORY_CACHE_SECONDS:
         return cached[1]
-    raw = yf.Ticker(f"{symbol}=X").history(period="6mo", interval="1h")
+    raw = yf.Ticker(instrument(symbol).yahoo).history(period="6mo", interval="1h")
     if raw.empty:
         raise RuntimeError(f"Keine Stundenkerzen für {symbol}")
     df = raw.rename(columns=str.lower)[["open", "high", "low", "close"]]
@@ -73,6 +74,7 @@ def session_view(
     """`features` = `day_features(...)`; nur nötig, wenn die Sitzung Filter hat."""
     tz = session.timezone
     pip = PIP_SIZE[session.symbol]
+    dg = instrument(session.symbol).digits  # Nachkommastellen für Kurse in den Status-Texten
     module = session.module
     local = candles_utc.tz_convert(tz)
     now = (now or pd.Timestamp.now(tz="UTC")).tz_convert(tz)
@@ -144,9 +146,9 @@ def session_view(
     if found is None:
         if t_now < session.entry_end:
             if module.type == "sweep":
-                return done("waiting_breakout", f"Wartet auf Sweep: über {short_trigger:.5f} → Short, unter {long_trigger:.5f} → Long, "
+                return done("waiting_breakout", f"Wartet auf Sweep: über {short_trigger:.{dg}f} → Short, unter {long_trigger:.{dg}f} → Long, "
                                                 f"jeweils erst beim Schluss zurück in der Spanne (bis {session.entry_end:%H:%M})")
-            return done("waiting_breakout", f"Wartet auf Ausbruch: Long über {long_trigger:.5f}, Short unter {short_trigger:.5f} (bis {session.entry_end:%H:%M})")
+            return done("waiting_breakout", f"Wartet auf Ausbruch: Long über {long_trigger:.{dg}f}, Short unter {short_trigger:.{dg}f} (bis {session.entry_end:%H:%M})")
         return done("no_breakout", f"Kein {'Sweep' if module.type == 'sweep' else 'Ausbruch'} im Einstiegsfenster – heute kein Trade")
 
     entry, stop = found
@@ -174,7 +176,7 @@ def session_view(
     }
     label = "Long" if entry.direction == "long" else "Short"
     if still_open:
-        return done("open", f"{label} offen seit {entry.time:%H:%M} @ {entry.price:.5f} – aktuell {r_now:+.2f} R")
+        return done("open", f"{label} offen seit {entry.time:%H:%M} @ {entry.price:.{dg}f} – aktuell {r_now:+.2f} R")
     reasons = {"stop": "Stop", "target": "Ziel", "breakeven": "Einstand", "time": "Zeitausstieg"}
     return done("closed", f"{label} {entry.time:%H:%M} → {reasons[exit_.reason]} {exit_.time:%H:%M}: {r_now:+.2f} R")
 
@@ -200,6 +202,13 @@ def session_opens(candles_utc: pd.DataFrame) -> list[dict]:
             if first <= t <= last:
                 opens.append({"time": t.isoformat(), "label": name})
     return sorted(opens, key=lambda o: o["time"])
+
+
+def instrument_json(symbol: str) -> dict:
+    """Was das Frontend für den Chart braucht: Name, Einheit, Nachkommastellen, Größe einer Einheit."""
+    inst = instrument(symbol)
+    return {"symbol": inst.symbol, "label": inst.label, "pip": inst.pip, "unit": inst.unit, "digits": inst.digits,
+            "source": inst.yahoo}
 
 
 def candles_json(candles_utc: pd.DataFrame) -> list[dict]:
@@ -243,6 +252,7 @@ def live_view(spec: StrategySpec, symbol: str | None = None) -> dict:
         "source": "Yahoo Finance (yfinance)",
         "symbol": symbol,
         "symbols": SYMBOLS,
+        "instrument": instrument_json(symbol),
         "timezone": spec.sessions[0].timezone,
         "base_minutes": 1, 
         "candles": candles_json(m1),

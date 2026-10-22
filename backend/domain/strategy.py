@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Discriminator, Field, Tag, field_validator, model_validator
 
+from domain.instruments import Symbol
+
 
 class RiskLimits(BaseModel):
     risk_per_trade_pct: float = Field(gt=0, le=2)
@@ -86,7 +88,7 @@ class FeatureFilter(BaseModel):
 
 class SessionRule(BaseModel):
     name: str
-    symbol: Literal["GBPUSD", "USDJPY"]
+    symbol: Symbol
     timezone: str = "Europe/Berlin"
     range_start: time
     range_end: time

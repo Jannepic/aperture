@@ -15,7 +15,8 @@ abbildbar ist. Du bewertest die Strategie nicht und verbesserst sie nicht.
 ## Verfügbare Bausteine
 - RiskLimits: Risiko pro Trade in %, Tagesstopp in %, Pause ab Gesamt-Drawdown in %,
   maximale Anzahl Trades pro Sitzung.
-- SessionRule: eine Handelssitzung mit Markt (nur GBPUSD oder USDJPY), Referenz-Spanne
+- SessionRule: eine Handelssitzung mit Markt (nur GBPUSD, USDJPY, XAUUSD = Gold, XAGUSD = Silber,
+  NSXUSD = Nasdaq 100, SPXUSD = S&P 500, GRXEUR = DAX; „Pips“ heißen bei Metallen/Indizes Cent bzw. Punkte), Referenz-Spanne
   (Start/Ende), Filter für die Spannenbreite in Pips (min/max), Einstiegsfenster (Start/Ende)
   und Uhrzeit, zu der alle Positionen geschlossen werden (flat_at).
 - BreakoutModule: Einstieg, wenn der Kurs die Referenz-Spanne um buffer_pips durchbricht.

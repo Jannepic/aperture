@@ -1,7 +1,33 @@
 // Spiegel des Pydantic-Schemas aus backend/domain/strategy.py.
 // Geprüft wird im Backend – diese Typen helfen nur beim Bauen des Formulars.
 
-export type Symbol = "GBPUSD" | "USDJPY";
+export type Symbol = "GBPUSD" | "USDJPY" | "XAUUSD" | "XAGUSD" | "NSXUSD" | "SPXUSD" | "GRXEUR";
+
+// Spiegel von backend/domain/instruments.py (Namen fürs Dashboard)
+export const MARKETS: { symbol: Symbol; label: string }[] = [
+  { symbol: "GBPUSD", label: "GBP/USD" },
+  { symbol: "USDJPY", label: "USD/JPY" },
+  { symbol: "XAUUSD", label: "Gold" },
+  { symbol: "XAGUSD", label: "Silber" },
+  { symbol: "NSXUSD", label: "Nasdaq 100" },
+  { symbol: "SPXUSD", label: "S&P 500" },
+  { symbol: "GRXEUR", label: "DAX" },
+];
+export const marketLabel = (symbol: string) => MARKETS.find((m) => m.symbol === symbol)?.label ?? symbol;
+
+// GET /instruments
+export type InstrumentInfo = {
+  symbol: Symbol;
+  label: string;
+  kind: "fx" | "metal" | "index";
+  pip: number;
+  unit: string;
+  digits: number;
+  cost_pips: number;
+  cost_bp: number | null;
+  available: boolean;
+  years: [number, number] | null;
+};
 export type StopType = "range_middle" | "range_opposite";
 
 export type RiskLimits = {

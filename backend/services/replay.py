@@ -3,28 +3,28 @@ from datetime import date
 import pandas as pd
 
 from domain.features import day_features
+from domain.instruments import INSTRUMENTS
 from domain.signals import evaluate_days
 from domain.strategy import StrategySpec
-from services.live import SYMBOLS, candles_json, session_opens, session_view
-from services.market_data import load_candles
-
-FIRST_DAY = date(2000, 1, 3)
-LAST_DAY = date(2025, 12, 31)
+from services.live import candles_json, instrument_json, session_opens, session_view
+from services.market_data import available_years, load_candles
 
 
 def replay_view(spec: StrategySpec, day: date, symbol: str | None = None) -> dict:
     symbol = symbol or spec.sessions[0].symbol
-    if symbol not in SYMBOLS:
-        raise ValueError(f"Markt {symbol} wird nicht unterstützt")
-    if not FIRST_DAY <= day <= LAST_DAY:
-        raise ValueError(f"Kursdaten gibt es vom {FIRST_DAY:%d.%m.%Y} bis {LAST_DAY:%d.%m.%Y}")
+    years_have = available_years(symbol)
+    if not years_have:
+        raise ValueError(f"Für {symbol} liegen keine historischen Kursdaten vor (backend/data/HistData/{symbol})")
+    first_day, last_day = date(years_have[0], 1, 1), date(years_have[-1], 12, 31)
+    if not first_day <= day <= last_day:
+        raise ValueError(f"Kursdaten für {symbol} gibt es von {first_day.year} bis {last_day.year}")
 
     tz = spec.sessions[0].timezone
     mine = [s for s in spec.sessions if s.symbol == symbol]
     # Strategie-Logik auf M5 (wie im Backtest). Vorjahr laden: in der ersten Januarwoche für den Vortag,
     # mit Filtern immer (die Merkmale brauchen ~50 Handelstage Vorlauf).
     needs_prev = any(s.filters for s in mine) or (day.month == 1 and day.day <= 7)
-    years = [day.year - 1, day.year] if needs_prev and day.year > FIRST_DAY.year else [day.year]
+    years = [day.year - 1, day.year] if needs_prev and day.year > first_day.year else [day.year]
     m5_year = load_candles(symbol, years)
     m1_year = load_candles(symbol, [day.year], timeframe="1min")  # für den Chart
 
@@ -50,9 +50,10 @@ def replay_view(spec: StrategySpec, day: date, symbol: str | None = None) -> dic
         "date": day.isoformat(),
         "source": "HistData (historisch)",
         "symbol": symbol,
-        "symbols": SYMBOLS,
+        "symbols": [s for s in INSTRUMENTS if available_years(s)],
+        "instrument": instrument_json(symbol),
         "timezone": tz,
-        "available": {"from": FIRST_DAY.isoformat(), "to": LAST_DAY.isoformat()},
+        "available": {"from": first_day.isoformat(), "to": last_day.isoformat()},
         "base_minutes": 1,
         "candles": candles_json(day_m1),
         "opens": session_opens(day_m1),

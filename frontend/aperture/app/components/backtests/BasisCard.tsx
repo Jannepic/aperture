@@ -57,7 +57,9 @@ export default function BasisCard({ run, spec }: { run: BacktestRun; spec?: Stra
     "Einstieg erst zum Schlusskurs der Ausbruchs-Kerze – kein Blick in die Zukunft",
     "Berührt eine Kerze Stop und Ziel, wird der Stop angenommen (pessimistisch)",
     "Öffnet eine Kerze jenseits des Stops (Kurslücke), wird zum schlechteren Eröffnungskurs geschlossen",
-    `Kosten: ${settings.cost_pips} Pip pro Trade für Spread und Kommission`,
+    settings.cost_pips == null
+      ? "Kosten: Standard je Markt – Devisen 1 Pip, Indizes/Metalle ein fester Anteil vom Kurs (Spread wächst mit dem Preis)"
+      : `Kosten: ${settings.cost_pips} Einheiten pro Trade für Spread und Kommission`,
     spec
       ? `Risiko ${spec.risk.risk_per_trade_pct} % vom aktuellen Kontostand, Tagesstopp ${spec.risk.daily_stop_pct} %, Pause ab ${spec.risk.max_drawdown_pause_pct} % unter Startkapital`
       : "Risiko-Limits der Strategie",

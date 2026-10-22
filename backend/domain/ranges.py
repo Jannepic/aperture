@@ -3,7 +3,7 @@ from domain.strategy import SessionRule
 
 
 
-PIP_SIZE = {"GBPUSD": 0.0001, "USDJPY": 0.01}
+from domain.instruments import PIP_SIZE  # noqa: E402,F401 – zentral in instruments.py, hier weiter importierbar
 
 
 def daily_ranges(candles: pd.DataFrame, session: SessionRule) -> pd.DataFrame:

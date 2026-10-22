@@ -96,7 +96,7 @@ export type BacktestRun = {
   settings: {
     years: number[];
     start_balance: number;
-    cost_pips: number;
+    cost_pips: number | null; // null = Standardkosten je Markt
     challenge: ChallengePreset | null;
   };
   summary: BacktestSummary;

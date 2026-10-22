@@ -9,6 +9,7 @@ const TABS = [
   { href: "/backtests", label: "Backtest" },
   { href: "/patterns", label: "Muster" },
   { href: "/search", label: "Suche" },
+  { href: "/signals", label: "Copy-Check" },
 ];
 
 export default function NavTabs() {

@@ -5,6 +5,7 @@ import {
   FEATURE_INFO,
   defaultModule,
   isSweep,
+  MARKETS,
   type BreakoutModule,
   type StrategyModule,
   type SweepModule,
@@ -185,8 +186,9 @@ export default function StrategyForm({
                 value={session.symbol}
                 onChange={(e) => setSession(i, { symbol: e.target.value as SessionRule["symbol"] })}
               >
-                <option value="GBPUSD">GBPUSD</option>
-                <option value="USDJPY">USDJPY</option>
+                {MARKETS.map((m) => (
+                  <option key={m.symbol} value={m.symbol}>{m.label} ({m.symbol})</option>
+                ))}
               </select>
             </Field>
             <Field label="Zeitzone">

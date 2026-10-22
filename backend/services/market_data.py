@@ -27,9 +27,22 @@ def load_year_m1(symbol: str, year: int) -> pd.DataFrame:
     return df[~df.index.duplicated(keep="last")]
 
 
+def available_years(symbol: str) -> list[int]:
+    """Für welche Jahre liegen HistData-Dateien dieses Marktes im Ordner?"""
+    folder = DATA_DIR / symbol
+    if not folder.is_dir():
+        return []
+    return sorted(int(p.name[-4:]) for p in folder.glob(f"HISTDATA_COM_ASCII_{symbol}_M1*") if csv_path(symbol, int(p.name[-4:])).exists())
+
+
 def load_candles(symbol: str, years: list[int], timeframe: str = "5min") -> pd.DataFrame:
-    """M1-Daten mehrerer Jahre laden und zu größeren Kerzen (Standard: M5) zusammenfassen."""
-    return _load_candles_cached(symbol, tuple(sorted(years)), timeframe)
+    """M1-Daten mehrerer Jahre laden und zu größeren Kerzen (Standard: M5) zusammenfassen.
+    Jahre ohne Datei werden übersprungen (z. B. Indizes erst ab Nov. 2010)."""
+    have = set(available_years(symbol))
+    use = tuple(sorted(y for y in years if y in have))
+    if not use:
+        raise FileNotFoundError(f"Keine Kursdaten für {symbol} in {sorted(years)} (Ordner backend/data/HistData/{symbol})")
+    return _load_candles_cached(symbol, use, timeframe)
 
 
 # Das Laden von 10 Jahren dauert einige Sekunden. Der Cache merkt sich das Ergebnis pro

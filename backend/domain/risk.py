@@ -4,17 +4,18 @@ from typing import Literal
 from pydantic import BaseModel
 
 from domain.backtest import Trade
+from domain.instruments import instrument
 from domain.strategy import RiskLimits
 
 LOT_SIZE = 100_000
 
 
 def pip_value_usd(symbol: str, price: float) -> float:
-    if symbol.endswith("USD"):
-        return LOT_SIZE * 0.0001
-    if symbol.startswith("USD") and symbol.endswith("JPY"):
-        return LOT_SIZE * 0.01 / price
-    raise ValueError(f"Pip-Wert für {symbol} ist nicht hinterlegt")
+    """Wert einer Einheit (Pip/Cent/Punkt) pro Lot in USD – aus domain/instruments.py."""
+    inst = instrument(symbol)
+    if inst.pip_value_usd is not None:
+        return inst.pip_value_usd
+    return LOT_SIZE * inst.pip / price  # USD/JPY: Pip-Wert in Yen → in USD umrechnen
 
 
 class ExecutedTrade(BaseModel):

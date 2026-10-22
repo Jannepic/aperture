@@ -10,7 +10,8 @@ import uuid
 from dataclasses import dataclass, field
 
 from domain.fastbacktest import DayGrid, build_grid
-from domain.search import HOLDOUT, TIMINGS, evaluate, run_search, timing
+from domain.instruments import instrument
+from domain.search import HOLDOUT, PRESETS, evaluate, run_search, timing
 from services.market_data import load_candles
 
 YEARS = list(range(2009, 2026))  # 2009 = Vorlauf für die Merkmale; holdout-Jahre werden nur im Endtest gerechnet
@@ -25,7 +26,7 @@ class Job:
     id: str
     user: str
     symbols: list[str]
-    cost_pips: float
+    cost_factor: float  # 1 = Standardkosten je Markt (domain/instruments.py)
     status: str = "running"  # running | done | error
     phase: str = "Kursdaten laden"
     done: int = 0
@@ -47,7 +48,7 @@ class Job:
         return {
             "id": self.id, "status": self.status, "phase": self.phase, "done": self.done, "total": self.total,
             "seconds": round((self.finished or clock.time()) - self.started, 1), "symbols": self.symbols,
-            "cost_pips": self.cost_pips, "points": self._sample(), "best": self.best,
+            "cost_factor": self.cost_factor, "points": self._sample(), "best": self.best,
             "result": self.result, "error": self.error, "holdout": self.holdout,
         }
 
@@ -57,7 +58,7 @@ _jobs: dict[str, Job] = {}
 
 def _grids_for(symbols: list[str], job: Job) -> dict[tuple[str, str], DayGrid]:
     out = {}
-    needed = [(s, p) for s in symbols for p in TIMINGS]
+    needed = [(s, PRESETS[k]) for s in symbols for k in instrument(s).timings]  # nur passende Zeitpläne je Markt
     job.total = len(needed)
     for i, (symbol, preset) in enumerate(needed):
         job.phase, job.done = f"Raster bauen: {symbol} · {preset.label}", i
@@ -77,7 +78,7 @@ def _run(job: Job) -> None:
             job.phase, job.done, job.total, job.best = phase, done, total, best
             job.points.extend(new_points)
 
-        res = run_search(grids, job.cost_pips, on_progress=progress)
+        res = run_search(grids, job.cost_factor, on_progress=progress)
         job.result = {"n_tested": res.n_tested, "chance_t": res.chance_t,
                       "candidates": [{k: v for k, v in c.items() if k != "_key"} for c in res.candidates],
                       "periods": {"dev": "2010–2019", "val": "2020–2022", "holdout": f"{HOLDOUT[0]}–{YEARS[-1]}"}}
@@ -89,11 +90,11 @@ def _run(job: Job) -> None:
         job.finished = clock.time()
 
 
-def start_search(user: str, symbols: list[str], cost_pips: float) -> Job:
+def start_search(user: str, symbols: list[str], cost_factor: float) -> Job:
     running = [j for j in _jobs.values() if j.user == user and j.status == "running"]
     if running:
         return running[0]  # pro User nur eine Suche gleichzeitig
-    job = Job(id=uuid.uuid4().hex[:12], user=user, symbols=symbols, cost_pips=cost_pips)
+    job = Job(id=uuid.uuid4().hex[:12], user=user, symbols=symbols, cost_factor=cost_factor)
     _jobs[job.id] = job
     threading.Thread(target=_run, args=(job,), daemon=True).start()
     return job
@@ -121,5 +122,5 @@ def run_holdout(job: Job, candidate_id: str) -> dict:
     if cand is None:
         raise LookupError("Kandidat nicht gefunden")
     g = _grids[job._keys[candidate_id]]  # type: ignore[attr-defined]
-    job.holdout[candidate_id] = evaluate(g, cand["spec"]["sessions"][0], HOLDOUT, job.cost_pips)
+    job.holdout[candidate_id] = evaluate(g, cand["spec"]["sessions"][0], HOLDOUT, job.cost_factor)
     return job.holdout[candidate_id]

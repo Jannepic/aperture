@@ -20,6 +20,7 @@ import numpy as np
 
 from domain.fastbacktest import DayGrid, Params, Timing, simulate, summarize
 from domain.features import PERIODS
+from domain.instruments import cost_in_pips, instrument
 from domain.strategy import FeatureFilter
 
 MIN_TRADES_DEV = 150  # ~15 Trades pro Jahr auf 10 Entwicklungsjahren
@@ -51,7 +52,12 @@ TIMINGS = [
     TimingPreset("london_noon", "London-Vormittag → Mittag", "08:00", "11:59", "12:00", "13:30", "15:00"),
     TimingPreset("ny_open", "Europa → New-York-Öffnung", "09:00", "15:29", "15:30", "17:00", "18:00"),
     TimingPreset("evening", "Nachmittag → Abend", "15:00", "17:59", "18:00", "19:30", "22:00"),
+    # für Indizes/Metalle: echte Börseneröffnungen
+    TimingPreset("dax_open", "Vorbörse → DAX-Eröffnung", "08:00", "08:59", "09:00", "10:30", "12:00"),
+    TimingPreset("us_orb", "US-Eröffnung: erste 30 Min → Ausbruch", "15:30", "15:59", "16:00", "17:30", "21:45"),
+    TimingPreset("us_power", "US-Handelstag → letzte Stunde", "15:30", "19:59", "20:00", "21:00", "21:55"),
 ]
+PRESETS = {p.key: p for p in TIMINGS}
 
 GRID = {
     "buffer_pips": [0, 2, 5],
@@ -81,16 +87,49 @@ SWEEP_GRID = {
 
 KIND_LABEL = {"breakout": "A1 Ausbruch", "sweep": "A2 Sweep-Umkehr"}
 
+# Für Nicht-Devisen: Spanne als Anteil der Ø Tagesspanne (Indizes haben sich im Preis vervielfacht –
+# feste Punkte würden 2011 und 2024 ganz andere Tage auswählen)
+RANGE_REL = [(0.05, 0.25), (0.1, 0.4), (0.15, 0.6), (0.3, 1.2)]
+OPEN_MIN, OPEN_MAX = 0.1, 1_000_000  # „keine feste Grenze“ in Einheiten, wenn relativ gefiltert wird
 
-def base_params(kinds: tuple[str, ...] = ("breakout", "sweep")) -> list[Params]:
+
+def _nice(x: float) -> float:
+    return float(f"{x:.3g}")
+
+
+def base_params(kinds: tuple[str, ...] = ("breakout", "sweep"), scale: float = 1.0, relative: bool = False) -> list[Params]:
+    """Parameter-Raster. `scale` passt Pip-Werte an die Größe des Marktes an (Devisen: 1),
+    `relative` ersetzt die Spannen-Grenzen in Einheiten durch einen Filter „Spanne relativ zur Tagesspanne“."""
+    def rng(lo_hi_abs, i):
+        if not relative:
+            return lo_hi_abs[0], lo_hi_abs[1], ()
+        lo, hi = RANGE_REL[i]
+        return OPEN_MIN, OPEN_MAX, (FeatureFilter(feature="feat_range_rel", mode="only", min=lo, max=hi),)
+
+    s = lambda v: _nice(v * scale)  # noqa: E731
+    # Relativ: keine feste Stop-Grenze (die Spanne – relativ zur Tagesspanne – begrenzt den Stop schon);
+    # eine feste Grenze in Punkten würde bei Märkten, deren Preis sich vervielfacht hat, später fast alles blockieren
+    max_stops = [OPEN_MAX / scale] if relative else GRID["max_stop_pips"]
     out = []
     if "breakout" in kinds:
-        for buf, stop, tr, be, ms, (lo, hi) in itertools.product(*GRID.values()):
-            out.append(Params(buf, stop, ms, tr, be, lo, hi))
+        values = [GRID["buffer_pips"], GRID["stop"], GRID["target_r"], GRID["breakeven_at_r"], max_stops]
+        for buf, stop, tr, be, ms, i in itertools.product(*values, range(len(GRID["range"]))):
+            lo, hi, f = rng(GRID["range"][i], i)
+            out.append(Params(s(buf), stop, s(ms), tr, be, lo, hi, f))
     if "sweep" in kinds:
-        for sw, sb, tr, be, ms, (lo, hi) in itertools.product(*SWEEP_GRID.values()):
-            out.append(Params(0, "sweep_extreme", ms, tr, be, lo, hi, (), "sweep", sw, sb))
+        values = [SWEEP_GRID["sweep_pips"], SWEEP_GRID["stop_buffer_pips"], SWEEP_GRID["target_r"], SWEEP_GRID["breakeven_at_r"], max_stops]
+        for sw, sb, tr, be, ms, i in itertools.product(*values, range(len(GRID["range"]))):
+            lo, hi, f = rng(GRID["range"][i], i)
+            out.append(Params(0, "sweep_extreme", s(ms), tr, be, lo, hi, f, "sweep", s(sw), s(sb)))
     return out
+
+
+def grid_setup(symbol: str, g: DayGrid) -> tuple[float, bool]:
+    """(scale, relative) je Markt: Devisen wie bisher, sonst skaliert nach Ø Tagesspanne der Entwicklungsjahre."""
+    if instrument(symbol).kind == "fx":
+        return 1.0, False
+    adr = np.nanmedian(g.features["feat_adr14_pips"].to_numpy()[period_mask(g, DEV)])
+    return _nice(adr / 100), True
 
 
 def candidate_filters(g: DayGrid, dev_mask: np.ndarray) -> list[FeatureFilter]:
@@ -125,6 +164,7 @@ class Tested:
     dev: dict
     val: dict | None = None
     score: float = float("-inf")
+    range_rel: tuple[float, float] | None = None  # relative Spannen-Grenzen (Teil der Basis, kein Zusatz-Filter)
 
 
 @dataclass
@@ -153,13 +193,25 @@ def verdict(val: dict | None) -> str:
 
 def describe(t: Tested) -> str:
     p = t.params
+    unit = instrument(t.symbol).unit
     be = f", Einstand ab {p.breakeven_at_r:g} R" if p.breakeven_at_r else ""
-    rest = f"Ziel {p.target_r:g} R{be} · Spanne {p.min_range_pips:g}–{p.max_range_pips:g} Pips"
+    if t.range_rel:
+        span = f"Spanne {t.range_rel[0] * 100:g}–{t.range_rel[1] * 100:g} % der Tagesspanne"
+    else:
+        span = f"Spanne {p.min_range_pips:g}–{p.max_range_pips:g} {unit}"
+    rest = f"Ziel {p.target_r:g} R{be} · {span}"
     if p.kind == "sweep":
-        return (f"Sweep ≥ {p.sweep_pips:g} Pips über Hoch/unter Tief, Schluss zurück in der Spanne → Gegenrichtung · "
-                f"Stop {p.stop_buffer_pips:g} Pips hinter dem Extrem (max. {p.max_stop_pips:g}) · {rest}")
+        return (f"Sweep ≥ {p.sweep_pips:g} {unit} über Hoch/unter Tief, Schluss zurück in der Spanne → Gegenrichtung · "
+                f"Stop {p.stop_buffer_pips:g} {unit} hinter dem Extrem{'' if p.max_stop_pips >= OPEN_MAX else f' (max. {p.max_stop_pips:g})'} · {rest}")
     stop = "Mitte" if p.stop == "range_middle" else "Gegenseite"
-    return f"Ausbruch {p.buffer_pips:g} Pips Puffer · Stop {stop} (max. {p.max_stop_pips:g}) · {rest}"
+    cap = "" if p.max_stop_pips >= OPEN_MAX else f" (max. {p.max_stop_pips:g})"
+    return f"Ausbruch {p.buffer_pips:g} {unit} Puffer · Stop {stop}{cap} · {rest}"
+
+
+def extra_filters(t: Tested) -> list[FeatureFilter]:
+    """Filter OHNE den relativen Spannen-Filter der Basis (der steht schon in der Beschreibung)."""
+    return [f for f in t.params.filters
+            if not (t.range_rel and f.feature == "feat_range_rel" and (f.min, f.max) == t.range_rel)]
 
 
 def module_of(p: Params) -> dict:
@@ -194,16 +246,19 @@ def period_mask(g: DayGrid, period: tuple[int, int]) -> np.ndarray:
 
 def run_search(
     grids: dict[tuple[str, str], DayGrid],
-    cost_pips: float = 1.0,
+    cost_factor: float = 1.0,
     on_progress: Callable[[str, int, int, list[list[float]], dict | None], None] | None = None,
 ) -> SearchResult:
     """`grids`: {(symbol, preset_key): DayGrid}. `on_progress(phase, done, total, neue Punkte, bester bisher)`."""
-    presets = {p.key: p for p in TIMINGS}
-    params = base_params()
+    presets = PRESETS
+    # Kosten je Tag (Indizes/Metalle: abhängig vom Kurs) – Kurs-Näherung: Hoch der Spanne
+    costs = {k: cost_in_pips(k[0], g.range_high, cost_factor) for k, g in grids.items()}
+    setups = {k: grid_setup(k[0], g) for k, g in grids.items()}
+    params_by_grid = {k: base_params(scale=sc, relative=rel) for k, (sc, rel) in setups.items()}
     tested: list[Tested] = []
     points: list[list[float]] = []
     best: dict | None = None
-    total = len(grids) * len(params)
+    total = sum(len(p) for p in params_by_grid.values())
     done = 0
 
     def report(phase: str, new_points: list[list[float]], total_now: int):
@@ -214,9 +269,10 @@ def run_search(
     for (symbol, key), g in grids.items():
         dev = period_mask(g, DEV)
         new = []
-        for p in params:
-            s = summarize(simulate(g, p, cost_pips, mask=dev).r, g.years)
-            t = Tested(f"{symbol} · {key} · {p.kind}", symbol, presets[key], p, s, score=_score(s))
+        for p in params_by_grid[(symbol, key)]:
+            s = summarize(simulate(g, p, costs[(symbol, key)], mask=dev).r, g.years)
+            rel = (p.filters[0].min, p.filters[0].max) if setups[(symbol, key)][1] else None
+            t = Tested(f"{symbol} · {key} · {p.kind}", symbol, presets[key], p, s, score=_score(s), range_rel=rel)
             tested.append(t)
             if s["t_stat"] is not None and s["n"] >= 30:
                 new.append([s["n"], s["t_stat"]])
@@ -236,9 +292,9 @@ def run_search(
         dev = period_mask(g, DEV)
         new = []
         for f in filters_by_grid[key]:
-            p = Params(**{**t.params.__dict__, "filters": (f,)})
-            s = summarize(simulate(g, p, cost_pips, mask=dev).r, g.years)
-            nt = Tested(t.group, t.symbol, t.preset, p, s, score=_score(s))
+            p = Params(**{**t.params.__dict__, "filters": (*t.params.filters, f)})  # Basis-Filter behalten
+            s = summarize(simulate(g, p, costs[key], mask=dev).r, g.years)
+            nt = Tested(t.group, t.symbol, t.preset, p, s, score=_score(s), range_rel=t.range_rel)
             tested.append(nt)
             if s["t_stat"] is not None and s["n"] >= 30:
                 new.append([s["n"], s["t_stat"]])
@@ -261,7 +317,7 @@ def run_search(
             break
     for t in ranked:
         g = grids[(t.symbol, t.preset.key)]
-        t.val = summarize(simulate(g, t.params, cost_pips, mask=period_mask(g, VAL)).r, g.years)
+        t.val = summarize(simulate(g, t.params, costs[(t.symbol, t.preset.key)], mask=period_mask(g, VAL)).r, g.years)
     report("Prüfung 2020–2022", [], total2)
 
     # Vielfalt: höchstens PER_GROUP je Markt + Zeitplan; robuste zuerst, dann nach dev-t
@@ -279,16 +335,18 @@ def run_search(
     n = len(tested)
     candidates = []
     for i, t in enumerate(shown):
-        name = f"Suche: {t.symbol} {t.preset.label} · {KIND_LABEL[t.params.kind]}" + (" + Filter" if t.params.filters else "")
+        extra = extra_filters(t)
+        name = f"Suche: {instrument(t.symbol).label} {t.preset.label} · {KIND_LABEL[t.params.kind]}" + (" + Filter" if extra else "")
         candidates.append({
             "id": f"c{i}",
             "symbol": t.symbol,
+            "symbol_label": instrument(t.symbol).label,
             "kind": t.params.kind,
             "kind_label": KIND_LABEL[t.params.kind],
             "timing": {"key": t.preset.key, "label": t.preset.label, "range": f"{t.preset.range_start}–{t.preset.range_end}",
                        "entry": f"{t.preset.entry_start}–{t.preset.entry_end}", "flat": t.preset.flat_at},
             "description": describe(t),
-            "filters": [f.model_dump() for f in t.params.filters],
+            "filters": [f.model_dump() for f in extra],
             "dev": t.dev,
             "val": t.val,
             "verdict": verdict(t.val),
@@ -298,13 +356,14 @@ def run_search(
     return SearchResult(n_tested=n, chance_t=round(math.sqrt(2 * math.log(max(n, 2))), 2), candidates=candidates, points=points)
 
 
-def evaluate(g: DayGrid, spec_session: dict, period: tuple[int, int], cost_pips: float = 1.0) -> dict:
+def evaluate(g: DayGrid, spec_session: dict, period: tuple[int, int], cost_factor: float = 1.0) -> dict:
     """Einen gespeicherten Kandidaten auf einem Zeitraum rechnen (Endtest)."""
     from domain.fastbacktest import params_of
     from domain.strategy import SessionRule
 
     p = params_of(SessionRule.model_validate(spec_session))
-    return summarize(simulate(g, p, cost_pips, mask=period_mask(g, period)).r, g.years)
+    cost = cost_in_pips(g.timing.symbol, g.range_high, cost_factor)
+    return summarize(simulate(g, p, cost, mask=period_mask(g, period)).r, g.years)
 
 
 if __name__ == "__main__":
@@ -314,15 +373,17 @@ if __name__ == "__main__":
     from services.market_data import load_candles
 
     t0 = clock.time()
+    import sys
+
     grids = {}
-    for symbol in ("GBPUSD", "USDJPY"):
+    for symbol in sys.argv[1:] or ("GBPUSD", "USDJPY"):
         candles = load_candles(symbol, list(range(2009, 2026)))
-        for preset in TIMINGS:
-            grids[(symbol, preset.key)] = build_grid(candles, timing(preset, symbol))
+        for key in instrument(symbol).timings:
+            grids[(symbol, key)] = build_grid(candles, timing(PRESETS[key], symbol))
     print(f"Raster gebaut: {len(grids)} in {clock.time() - t0:.0f}s")
 
     t0 = clock.time()
-    res = run_search(grids, on_progress=lambda ph, d, tot, pts, b: None)
+    res = run_search(grids, 1.0, on_progress=lambda ph, d, tot, pts, b: None)
     print(f"{res.n_tested} Varianten in {clock.time() - t0:.0f}s · Zufalls-t ≈ {res.chance_t}")
     for c in res.candidates:
         d, v = c["dev"], c["val"]

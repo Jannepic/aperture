@@ -124,6 +124,7 @@ export default function LiveChart({
   opens = [],
   signals = [],
   modules = {},
+  instrument,
 }: {
   candles: LiveCandle[];
   sessions: LiveSession[];
@@ -135,6 +136,7 @@ export default function LiveChart({
   opens?: MarketOpen[];
   signals?: DaySignal[];
   modules?: Record<string, StrategyModule>; // Regeln je Sitzung (für die Was-wäre-wenn-Vorschau)
+  instrument?: { pip: number; digits: number; unit?: string }; // vom Backend: Größe einer Einheit + Nachkommastellen
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -272,7 +274,7 @@ export default function LiveChart({
 
   // Was-wäre-wenn: solange die Strategie auf den Ausbruch wartet, Stop + Ziel für beide Richtungen ausrechnen
   // (gleiche Regeln wie im Backend; echter Einstieg ist der Kerzenschluss jenseits des Triggers → Werte sind „ca.“)
-  const pip = symbol.endsWith("JPY") ? 0.01 : 0.0001;
+  const pip = instrument?.pip ?? (symbol.endsWith("JPY") ? 0.01 : 0.0001);
   const previews = !layers.preview ? [] : sessions.flatMap((s) => {
     const m = modules[s.session];
     const l = s.levels ?? {};
@@ -314,7 +316,7 @@ export default function LiveChart({
     if (c.low < min) min = c.low;
     if (c.high > max) max = c.high;
   }
-  const pad = Math.max((max - min) * 0.06, symbol.endsWith("JPY") ? 0.02 : 0.0002);
+  const pad = Math.max((max - min) * 0.06, 2 * (instrument?.pip ?? (symbol.endsWith("JPY") ? 0.01 : 0.0001)));
   const autoSpan = max - min + 2 * pad;
   const span = autoSpan / yView.zoom;
   const center = (min + max) / 2 + yView.pan * autoSpan;
@@ -323,7 +325,7 @@ export default function LiveChart({
   const plotH = H - P.top - P.bottom;
   const y = (p: number) => P.top + (1 - (p - lo) / (hi - lo)) * (H - P.top - P.bottom);
   const cw = Math.min(14, Math.max(1, step * 0.68));
-  const digits = symbol.endsWith("JPY") ? 3 : 5;
+  const digits = instrument?.digits ?? (symbol.endsWith("JPY") ? 3 : 5);
   const priceTicks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * (i + 0.5)) / 5);
 
   const spanMin = (last - first) / 60_000;

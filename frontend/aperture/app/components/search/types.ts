@@ -16,7 +16,8 @@ export type Verdict = "hält" | "schwach" | "zerfällt" | "zu wenig Prüfdaten";
 
 export type Candidate = {
   id: string;
-  symbol: "GBPUSD" | "USDJPY";
+  symbol: string;
+  symbol_label: string;
   kind: "breakout" | "sweep";
   kind_label: string;
   timing: { key: string; label: string; range: string; entry: string; flat: string };
@@ -36,7 +37,7 @@ export type SearchJob = {
   total: number;
   seconds: number;
   symbols: string[];
-  cost_pips: number;
+  cost_factor: number;
   points: [number, number][]; // [Trades, t-Wert] je getesteter Variante (Stichprobe)
   best: { t: number; label: string; avg_r: number; n: number } | null;
   result: {

@@ -14,7 +14,7 @@ import LiveChart, {
   type DaySignal,
 } from "@/app/components/live/LiveChart";
 import LayerPanel, { loadLayers } from "@/app/components/live/LayerPanel";
-import { humanizeFeatures, type StoredStrategy } from "@/app/components/strategies/types";
+import { humanizeFeatures, marketLabel, type StoredStrategy } from "@/app/components/strategies/types";
 
 type LiveResponse = {
   mode?: "replay";
@@ -28,6 +28,7 @@ type LiveResponse = {
   sessions: LiveSession[];
   opens?: MarketOpen[];
   signals?: DaySignal[];
+  instrument?: { symbol: string; label: string; pip: number; unit: string; digits: number; source: string };
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -240,7 +241,7 @@ export default function LivePanel({ initialReplayDate }: { initialReplayDate?: s
 
         <Control label="Markt" hint="Welches Währungspaar im Chart gezeigt wird">
           {symbols.map((sym) => (
-            <button key={sym} onClick={() => setSymbol(sym)} className={toggle(sym === symbol)}>{sym}</button>
+            <button key={sym} onClick={() => setSymbol(sym)} className={toggle(sym === symbol)} title={sym}>{marketLabel(sym)}</button>
           ))}
         </Control>
 
@@ -341,6 +342,7 @@ export default function LivePanel({ initialReplayDate }: { initialReplayDate?: s
               layers={layers}
               opens={current.opens}
               signals={current.signals}
+              instrument={current.instrument}
               modules={Object.fromEntries(
                 (strategies?.find((st) => st.id === strategyId)?.spec.sessions ?? []).map((se) => [se.name, se.module]),
               )}

@@ -1,17 +1,20 @@
 from datetime import date
-from typing import Literal
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from domain.instruments import INSTRUMENTS, Symbol
 from domain.strategy import StrategySpec
+from services.market_data import available_years
 from services.auth import get_current_user
 from services.llm import parse_strategy
 from services.backtests import BacktestSettings, ensure_insights, run_full_backtest
 from services.db import get_db
 from services.patterns import pattern_report
 from services.search import get_job, latest_job, run_holdout, start_search
+from services.signal_import import detect_mapping, parse_trades, read_table
+from domain.signal_check import check_provider
 from services.live import live_view
 from services.replay import replay_view
 
@@ -152,14 +155,31 @@ def patterns(strategy_id: str, session: str | None = None, user: dict = Depends(
 
 
 class SearchRequest(BaseModel):
-    symbols: list[Literal["GBPUSD", "USDJPY"]] = Field(default=["GBPUSD", "USDJPY"], min_length=1)
-    cost_pips: float = Field(default=1.0, ge=0, le=10)
+    symbols: list[Symbol] = Field(default=["GBPUSD", "USDJPY"], min_length=1)
+    cost_factor: float = Field(default=1.0, ge=0, le=5)  # 1 = Standardkosten je Markt
+
+
+@app.get("/instruments")
+def instruments():
+    """Alle hinterlegten Märkte + ob bzw. für welche Jahre HistData-Dateien vorliegen."""
+    out = []
+    for inst in INSTRUMENTS.values():
+        years = available_years(inst.symbol)
+        out.append({
+            "symbol": inst.symbol, "label": inst.label, "kind": inst.kind, "pip": inst.pip, "unit": inst.unit,
+            "digits": inst.digits, "cost_pips": inst.cost_pips, "cost_bp": inst.cost_bp,
+            "available": bool(years), "years": [years[0], years[-1]] if years else None,
+        })
+    return out
 
 
 @app.post("/search")
 def search_start(body: SearchRequest, user: dict = Depends(get_current_user)):
     """Strategie-Suche im Hintergrund starten (läuft schon eine → diese zurückgeben)."""
-    return start_search(user["sub"], sorted(set(body.symbols)), body.cost_pips).public()
+    missing = [s for s in body.symbols if not available_years(s)]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Keine Kursdaten für {', '.join(missing)} (backend/data/HistData)")
+    return start_search(user["sub"], sorted(set(body.symbols)), body.cost_factor).public()
 
 
 @app.get("/search/latest")
@@ -185,3 +205,26 @@ def search_holdout(job_id: str, candidate_id: str, user: dict = Depends(get_curr
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
+
+
+class SignalCheckRequest(BaseModel):
+    csv_text: str = Field(min_length=10, max_length=10_000_000)  # Inhalt der CSV-Datei (liest das Frontend ein)
+    start_balance: float | None = Field(default=None, gt=0)
+    mapping: dict[str, str | None] | None = None  # eigene Spalten-Zuordnung, falls die Erkennung danebenliegt
+
+
+@app.post("/signal-check")
+def signal_check(body: SignalCheckRequest, user: dict = Depends(get_current_user)):
+    """Copy-Trading-Anbieter prüfen: CSV-Export → Kennzahlen, Warnsignale, Ampel-Urteil. Nichts wird gespeichert."""
+    try:
+        trades, mapping, columns, skipped = parse_trades(body.csv_text, body.mapping)
+        report = check_provider(trades, body.start_balance)
+    except ValueError as e:
+        try:
+            columns = list(read_table(body.csv_text).columns)
+        except Exception:  # noqa: BLE001 – Datei gar nicht lesbar
+            columns = []
+        raise HTTPException(status_code=422, detail={
+            "message": str(e), "columns": columns, "mapping": detect_mapping(columns) | (body.mapping or {}),
+        })
+    return {"report": report, "mapping": mapping, "columns": columns, "skipped": skipped}

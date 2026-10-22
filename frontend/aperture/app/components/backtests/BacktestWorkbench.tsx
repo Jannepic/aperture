@@ -60,7 +60,7 @@ export default function BacktestWorkbench() {
   const [fromYear, setFromYear] = useState(2016);
   const [toYear, setToYear] = useState(2025);
   const [balance, setBalance] = useState(100_000);
-  const [costPips, setCostPips] = useState(1);
+  const [costPips, setCostPips] = useState<number | null>(null); // null = Standardkosten je Markt
   const [challenge, setChallenge] = useState<ChallengePreset | "">("ftmo_2step");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +175,14 @@ export default function BacktestWorkbench() {
                   </label>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-white/70">Kosten pro Trade (Pips)</span>
-                    <input type="number" step="0.1" className={input} value={costPips} onChange={(e) => setCostPips(Number(e.target.value))} />
+                    <input
+                      type="number"
+                      step="0.1"
+                      className={input}
+                      value={costPips ?? ""}
+                      placeholder="Standard je Markt"
+                      onChange={(e) => setCostPips(e.target.value === "" ? null : Number(e.target.value))}
+                    />
                   </label>
                 </div>
                 <div className="mt-5 flex flex-wrap items-center gap-4">
@@ -261,7 +268,7 @@ function RunResult({
         <h2 className="text-xl font-semibold">{name}</h2>
         <p className="text-sm text-white/50">
           {run.summary.period.from}–{run.summary.period.to} · Startkapital {usd(risk.start_balance)} · Kosten{" "}
-          {run.settings.cost_pips} Pip/Trade
+          {run.settings.cost_pips == null ? "Standard je Markt" : `${run.settings.cost_pips} Pip/Trade`}
         </p>
       </div>
 

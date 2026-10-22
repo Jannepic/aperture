@@ -5,6 +5,46 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 22.10.2026
 
+### 23:09 – B · Signal-Prüfer / Tab „Copy-Check“ („wir machen a und b“ – B zuerst, A wartet auf scikit-learn)
+- `backend/domain/signal_check.py` – neu: `ProviderTrade`, `Finding`, `SignalReport`; `_max_drawdown`, `_streaks`,
+  `_martingale` (Lots nach Verlust vs. Gewinn, Sprünge ≥ 1,5×), `_grid` (gleichzeitig offene Positionen),
+  `_monte_carlo` (Reihenfolge mischen → Drawdown; Ziehen mit Zurücklegen → Endergebnis), `check_provider` (Z. 159:
+  Kennzahlen, t-Wert + Zufallschance, Monate, Klumpen, Warnsignale, Ampel-Urteil)
+- `backend/services/signal_import.py` – neu: CSV einlesen (Trennzeichen automatisch), Spalten über Synonyme erkennen
+  (Myfxbook, MQL5 mit zwei „Time“-Spalten, cTrader …), Zahlen „1.234,56“/„$-12.50“, Zeiten „2024.03.12 14:05“,
+  Einzahlungs-/Balance-Zeilen raus (in „Type“ oder „Action“), Kommission/Swap dazurechnen, eigene Zuordnung möglich
+- `backend/main.py` Z. 205 ff.: `POST /signal-check` (CSV-Text, Startkapital, optional Zuordnung; 422 mit Spaltenliste,
+  wenn Pflichtspalten fehlen) – nichts wird gespeichert
+- `frontend/aperture/app/signals/page.tsx`, `app/components/signals/` (`types.ts`, `SignalWorkbench.tsx`) – neu:
+  Drag-&-Drop-Upload, Startkapital, Spalten-Zuordnung zum Ändern, Ampel mit leuchtender Lampe, Kennzahl-Kacheln,
+  Warnsignal-Karten, Kontoverlauf (EquityChart), Monatsbalken, Monte-Carlo-Histogramm; Tab „Copy-Check“ in `NavTabs.tsx`
+- Geprüft mit 3 erzeugten Exporten: Myfxbook-Stil solide (grün, t 4,56), MQL5-Stil Martingale (rot: Martingale,
+  kleine Gewinne/große Verluste, kein Vorteil), cTrader-Stil Zufall (rot: kein Vorteil); Sichtprüfung über temporäre
+  Seite `app/auth/preview-signals` (gelöscht); Fehler behoben: Einzahlung bei Myfxbook wurde als Trade gezählt
+
+### 18:29 – Neue Märkte: Nasdaq 100 + Silber („ja mach A“ – Daten NSXUSD + XAGUSD von Janne geladen)
+- `backend/domain/instruments.py` – neu: alle Märkte an einer Stelle (Pip-Größe, Einheit, Nachkommastellen,
+  Kosten, Yahoo-Ticker, Pip-Wert, passende Zeitpläne); GBPUSD, USDJPY, XAGUSD, NSXUSD + vorbereitet XAUUSD,
+  SPXUSD, GRXEUR; `cost_in_pips` (Indizes/Metalle: Kosten in Basispunkten vom Kurs)
+- `backend/domain/ranges.py` (PIP_SIZE aus instruments), `strategy.py` (Symbol-Liste), `risk.py` (Pip-Wert je Markt)
+- `backend/services/market_data.py` – `available_years`, `load_candles` überspringt fehlende Jahre
+- `backend/domain/backtest.py` – `cost_pips=None` = Standardkosten je Markt (vom Einstiegskurs)
+- `backend/domain/search.py` – neue Zeitpläne `dax_open`, `us_orb` (erste 30 Min US), `us_power`; `grid_setup`:
+  Nicht-Devisen skaliert nach Ø Tagesspanne, Spanne relativ (Filter `feat_range_rel`), ohne feste Stop-Grenze;
+  Filter-Stufe behält Basis-Filter; Kosten-Faktor statt fester Pips; `extra_filters`, Einheit in `describe`
+- `backend/services/search.py` – Zeitpläne je Markt, `cost_factor`; `services/backtests.py` – `cost_pips` optional
+- `backend/main.py` – `GET /instruments`, `SearchRequest(symbols: Symbol, cost_factor)`, Prüfung auf Kursdaten
+- `backend/services/live.py` – alle Märkte, Yahoo-Ticker aus der Konfiguration, `instrument_json`, Kurse im Status
+  mit den Nachkommastellen des Marktes; `services/replay.py` – Zeitraum aus den vorhandenen Jahren je Markt
+- `backend/services/prompts.py` – Parser kennt die neuen Märkte (Evaluation weiter 108/108)
+- Frontend: `strategies/types.ts` (`Symbol`, `MARKETS`, `marketLabel`, `InstrumentInfo`), `StrategyForm.tsx`
+  (Markt-Auswahl), `LiveChart.tsx` (Größe/Nachkommastellen vom Markt), `LivePanel.tsx` (Marktnamen, `instrument`),
+  `BacktestWorkbench.tsx`/`types.ts`/`BasisCard.tsx` (Kosten leer = Standard je Markt), Suche (`SearchWorkbench.tsx`
+  Märkte von `/instruments` + Kosten-Faktor, `CandidateCard.tsx`, `types.ts`)
+- Ergebnis Suche NSXUSD + XAGUSD (6.198 Varianten, Zufallsgrenze t ≈ 4,18): Nasdaq US-Eröffnung (30-Min-Ausbruch)
+  dev +0,137 R (t 2,65) → val +0,074 R; Nasdaq Europa → NY-Öffnung dev +0,126 R → val +0,155 R. Endtest nicht
+  ausgeführt (bewusst für Janne). Silber ohne haltenden Kandidaten.
+
 ### 17:59 – A2-Baustein Sweep-Umkehr („ja bau den A2-Baustein für die Suche“)
 Regel (Standard-Definition, PDF-Wortlaut konnte nicht gelesen werden): im Einstiegsfenster mind. `sweep_pips` über Hoch
 (unter Tief), danach Schluss zurück in der Spanne → Gegenrichtung zum Schlusskurs; Stop `stop_buffer_pips` hinter dem

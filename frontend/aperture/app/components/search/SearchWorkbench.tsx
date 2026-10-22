@@ -5,10 +5,10 @@ import { apiFetch } from "@/lib/api";
 import CandidateCard from "@/app/components/search/CandidateCard";
 import ScatterPlot from "@/app/components/search/ScatterPlot";
 import type { Candidate, SearchJob, Summary } from "@/app/components/search/types";
+import type { InstrumentInfo } from "@/app/components/strategies/types";
 
-const SYMBOLS = ["GBPUSD", "USDJPY"] as const;
 const STEPS = [
-  { key: "Raster", title: "Kursdaten vorbereiten", text: "2009–2025 laden, je Markt 6 Zeitpläne als Raster" },
+  { key: "Raster", title: "Kursdaten vorbereiten", text: "2009–2025 laden, je Markt die passenden Zeitpläne als Raster" },
   { key: "Basis", title: "Varianten testen", text: "A1 + A2 × Stop × Ziel × Einstand × Spanne – nur auf 2010–2019" },
   { key: "Filter", title: "Filter kombinieren", text: "die besten 30 mit je einem der Merkmale" },
   { key: "Prüfung", title: "Prüfung 2020–2022", text: "nur die besten Kandidaten auf neuen Daten" },
@@ -60,12 +60,25 @@ async function readError(res: Response) {
 
 export default function SearchWorkbench({ initialJob = null }: { initialJob?: SearchJob | null }) {
   const [job, setJob] = useState<SearchJob | null>(initialJob);
-  const [symbols, setSymbols] = useState<string[]>([...SYMBOLS]);
-  const [cost, setCost] = useState(1);
+  const [markets, setMarkets] = useState<InstrumentInfo[]>([]);
+  const [symbols, setSymbols] = useState<string[]>(["GBPUSD", "USDJPY"]);
+  const [cost, setCost] = useState(1); // Faktor auf die Standardkosten je Markt
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Candidate | null>(null);
   const [busy, setBusy] = useState<{ id: string; what: "holdout" | "save" } | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
+
+  // Märkte mit Kursdaten vom Backend (neue Märkte = HistData-Ordner + Zeile in domain/instruments.py)
+  useEffect(() => {
+    apiFetch("/instruments")
+      .then((res) => (res.ok ? res.json() : []))
+      .catch(() => [])
+      .then((list: InstrumentInfo[]) => {
+        const available = list.filter((m) => m.available);
+        setMarkets(available);
+        if (available.length) setSymbols(available.map((m) => m.symbol));
+      });
+  }, []);
 
   // Beim Öffnen: letzte Suche wieder anzeigen (läuft sie noch, geht die Anzeige einfach weiter)
   useEffect(() => {
@@ -95,7 +108,7 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
       const res = await apiFetch("/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbols, cost_pips: cost }),
+        body: JSON.stringify({ symbols, cost_factor: cost }),
       });
       if (!res.ok) throw new Error(await readError(res));
       setJob(await res.json());
@@ -160,7 +173,8 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-fuchsia-200/80">Aperture sucht selbst</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">Strategie-Suche</h2>
           <p className="mt-2 max-w-3xl text-sm text-white/70">
-            Tausende Varianten von A1 (Ausbruch) und A2 (Sweep-Umkehr) auf GBPUSD und USDJPY – über 6 Tageszeiten, alle Parameter und 13 Merkmals-Filter.
+            Tausende Varianten von A1 (Ausbruch) und A2 (Sweep-Umkehr) auf Devisen, Metallen und Indizes – über die passenden
+            Tageszeiten je Markt (bei Indizes inkl. US-Eröffnung), alle Parameter und 13 Merkmals-Filter.
             Gesucht wird nur auf 2010–2019, geprüft auf 2020–2022. Die Jahre ab 2023 bleiben gesperrt, bis du einen
             Kandidaten bewusst freischaltest.
           </p>
@@ -175,28 +189,30 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
             <div>
               <p className="mb-1.5 text-xs text-white/60">Märkte</p>
               <div className="flex gap-2">
-                {SYMBOLS.map((s) => {
-                  const on = symbols.includes(s);
+                {(markets.length ? markets : [{ symbol: "GBPUSD", label: "GBP/USD" }, { symbol: "USDJPY", label: "USD/JPY" }]).map((m) => {
+                  const on = symbols.includes(m.symbol);
+                  const info = markets.find((x) => x.symbol === m.symbol);
                   return (
                     <button
-                      key={s}
+                      key={m.symbol}
                       disabled={running}
-                      onClick={() => setSymbols(on ? symbols.filter((x) => x !== s) : [...symbols, s])}
+                      onClick={() => setSymbols(on ? symbols.filter((x) => x !== m.symbol) : [...symbols, m.symbol])}
+                      title={info ? `${m.symbol} · Daten ${info.years?.join("–")} · Kosten ${info.cost_bp != null ? `${info.cost_bp} bp vom Kurs` : `${info.cost_pips} ${info.unit}`}` : m.symbol}
                       className={`rounded-lg px-3 py-1.5 text-sm ring-1 transition ${on ? "bg-white/15 text-white ring-fuchsia-300/50" : "text-white/50 ring-white/15 hover:text-white"}`}
                     >
-                      {s}
+                      {m.label}
                     </button>
                   );
                 })}
               </div>
             </div>
             <label className="text-xs text-white/60">
-              Kosten pro Trade (Pips)
+              Kosten (× Standard je Markt)
               <input
                 type="number"
-                step="0.1"
+                step="0.25"
                 min={0}
-                max={10}
+                max={5}
                 value={cost}
                 disabled={running}
                 onChange={(e) => setCost(Number(e.target.value))}

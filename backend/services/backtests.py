@@ -24,7 +24,7 @@ class BacktestSettings(BaseModel):
     strategy_id: str
     years: list[Year] = Field(default_factory=lambda: list(range(2016, 2026)), min_length=1)
     start_balance: float = Field(default=100_000, gt=0)
-    cost_pips: float = Field(default=1.0, ge=0, le=10)  # Spread + Kommission pro Trade
+    cost_pips: float | None = Field(default=None, ge=0, le=100)  # Spread + Kommission pro Trade; None = Standard je Markt
     challenge: Literal["ftmo_2step", "ftmo_1step"] | None = "ftmo_2step"  # None = ohne Prop-Firm
 
 
