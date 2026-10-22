@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -5,9 +7,11 @@ from pydantic import BaseModel
 from domain.strategy import StrategySpec
 from services.auth import get_current_user
 from services.llm import parse_strategy
-from services.backtests import BacktestSettings, run_full_backtest
+from services.backtests import BacktestSettings, ensure_insights, run_full_backtest
 from services.db import get_db
+from services.patterns import pattern_report
 from services.live import live_view
+from services.replay import replay_view
 
 app = FastAPI()
 app.add_middleware(
@@ -61,10 +65,9 @@ def list_strategies(user: dict = Depends(get_current_user)):
 
 @app.post("/backtests")
 def create_backtest(settings: BacktestSettings, user: dict = Depends(get_current_user)):
-    """Gespeicherte Strategie laden, Backtest rechnen, Ergebnis speichern und zurückgeben."""
     db = get_db(user["access_token"])
     rows = db.table("strategies").select("spec").eq("id", settings.strategy_id).execute().data
-    if not rows:  # gibt es nicht – oder gehört (dank RLS) einem anderen User
+    if not rows:  
         raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
 
     spec = StrategySpec.model_validate(rows[0]["spec"])
@@ -81,7 +84,6 @@ def create_backtest(settings: BacktestSettings, user: dict = Depends(get_current
 
 @app.get("/backtests")
 def list_backtests(strategy_id: str | None = None, user: dict = Depends(get_current_user)):
-    """Bisherige Läufe (ohne die großen Details), optional nur für eine Strategie."""
     db = get_db(user["access_token"])
     query = db.table("backtest_runs").select("id, strategy_id, settings, summary, created_at")
     if strategy_id:
@@ -91,17 +93,17 @@ def list_backtests(strategy_id: str | None = None, user: dict = Depends(get_curr
 
 @app.get("/backtests/{run_id}")
 def get_backtest(run_id: str, user: dict = Depends(get_current_user)):
-    """Ein Lauf mit allen Details (Trades, Kurven, Challenge-Versuche)."""
     db = get_db(user["access_token"])
     rows = db.table("backtest_runs").select("*").eq("id", run_id).execute().data
     if not rows:
         raise HTTPException(status_code=404, detail="Backtest nicht gefunden")
-    return rows[0]
+    run = rows[0]
+    run["result"] = ensure_insights(run.get("result"))
+    return run
 
 
 @app.get("/live/{strategy_id}")
 def live(strategy_id: str, symbol: str | None = None, user: dict = Depends(get_current_user)):
-    """Heutige Kerzen + Status der Strategie (Spanne, Trigger, Trade) – nur Anzeige, keine Orders."""
     db = get_db(user["access_token"])
     rows = db.table("strategies").select("spec").eq("id", strategy_id).execute().data
     if not rows:
@@ -111,3 +113,37 @@ def live(strategy_id: str, symbol: str | None = None, user: dict = Depends(get_c
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+
+@app.get("/replay/{strategy_id}")
+def replay(strategy_id: str, day: date, symbol: str | None = None, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    rows = db.table("strategies").select("spec").eq("id", strategy_id).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
+    try:
+        return replay_view(StrategySpec.model_validate(rows[0]["spec"]), day, symbol)
+    except LookupError as e: 
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.delete("/strategies/{strategy_id}")
+def delete_strategy(strategy_id: str, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    result = db.table("strategies").delete().eq("id", strategy_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
+    return {"deleted": strategy_id}
+
+
+@app.get("/patterns/{strategy_id}")
+def patterns(strategy_id: str, session: str | None = None, user: dict = Depends(get_current_user)):
+    """Muster-Explorer: Unter welchen Bedingungen laufen die Trades einer Sitzung besser oder schlechter?"""
+    db = get_db(user["access_token"])
+    rows = db.table("strategies").select("spec").eq("id", strategy_id).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
+    try:
+        return pattern_report(StrategySpec.model_validate(rows[0]["spec"]), session)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))

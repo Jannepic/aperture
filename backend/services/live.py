@@ -1,9 +1,3 @@
-"""Live-Ansicht: heutige Kerzen + was die Strategie heute tun würde.
-
-Nutzt dieselbe Logik wie der Backtest (daily_ranges, find_entry, manage_trade) – nur auf den heutigen Kerzen.
-Datenquelle: Yahoo Finance über yfinance (kostenlos, ggf. leicht verzögert). Keine Orders, nur Anzeige.
-"""
-
 import time as clock
 from datetime import datetime, timedelta
 
@@ -11,26 +5,60 @@ import pandas as pd
 import yfinance as yf
 
 from domain.backtest import find_entry, manage_trade
+from domain.features import day_features, filter_reason
 from domain.ranges import PIP_SIZE, daily_ranges
+from domain.signals import evaluate_days
 from domain.strategy import SessionRule, StrategySpec
 
-SYMBOLS = list(PIP_SIZE)  # z. B. ["GBPUSD", "USDJPY"] – neuer Markt = neuer Eintrag in PIP_SIZE
+SYMBOLS = list(PIP_SIZE)  
 CACHE_SECONDS = 60
+HISTORY_CACHE_SECONDS = 3600
 _cache: dict[str, tuple[float, pd.DataFrame]] = {}
+_history_cache: dict[str, tuple[float, pd.DataFrame]] = {}
+
+
+def drop_weekend(df: pd.DataFrame) -> pd.DataFrame:
+    """Devisenmarkt ist von Freitag ~23:00 bis Sonntag ~23:00 (deutsche Zeit) zu. Yahoo liefert dazwischen
+    trotzdem vereinzelt „leere“ Kerzen (Open = High = Low = Close) – die verfälschen Chart und Tageswahl."""
+    berlin = df.index.tz_convert("Europe/Berlin")
+    weekday, hour = berlin.weekday, berlin.hour
+    closed = (weekday == 5) | ((weekday == 6) & (hour < 22)) | ((weekday == 4) & (hour >= 23))
+    flat = (df["high"] == df["low"]).to_numpy()
+    return df[~(closed & flat) & ~(weekday == 5)]
+
+
+def to_m5(m1: pd.DataFrame) -> pd.DataFrame:
+    return m1.resample("5min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
 
 
 def fetch_intraday(symbol: str) -> pd.DataFrame:
-    """5-Minuten-Kerzen der letzten Tage in UTC, Spalten open/high/low/close. 60 s Cache, um Yahoo zu schonen."""
     cached = _cache.get(symbol)
     if cached and clock.time() - cached[0] < CACHE_SECONDS:
         return cached[1]
 
-    raw = yf.Ticker(f"{symbol}=X").history(period="5d", interval="5m")
+    raw = yf.Ticker(f"{symbol}=X").history(period="5d", interval="1m")
     if raw.empty:
         raise RuntimeError(f"Keine Live-Daten für {symbol}")
     df = raw.rename(columns=str.lower)[["open", "high", "low", "close"]]
     df.index = df.index.tz_convert("UTC")
+    df = drop_weekend(df)
     _cache[symbol] = (clock.time(), df)
+    return df
+
+
+def fetch_history(symbol: str) -> pd.DataFrame:
+    """Stundenkerzen der letzten Monate – Yahoo liefert 1m nur für ~5 Tage, die Filter brauchen ~50 Handelstage
+    Vorlauf. Aus den Stundenkerzen werden die Vortage nach deutscher Zeit gebaut (wie im Backtest aus M5)."""
+    cached = _history_cache.get(symbol)
+    if cached and clock.time() - cached[0] < HISTORY_CACHE_SECONDS:
+        return cached[1]
+    raw = yf.Ticker(f"{symbol}=X").history(period="6mo", interval="1h")
+    if raw.empty:
+        raise RuntimeError(f"Keine Stundenkerzen für {symbol}")
+    df = raw.rename(columns=str.lower)[["open", "high", "low", "close"]]
+    df.index = df.index.tz_convert("UTC")
+    df = drop_weekend(df)
+    _history_cache[symbol] = (clock.time(), df)
     return df
 
 
@@ -38,19 +66,25 @@ def _at(day, t, tz) -> str:
     return pd.Timestamp(datetime.combine(day, t)).tz_localize(tz).isoformat()
 
 
-def session_view(candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timestamp | None = None) -> dict:
-    """Status der Session am letzten Handelstag in den Daten + alle Linien für den Chart."""
+def session_view(
+    candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timestamp | None = None,
+    features: pd.DataFrame | None = None,
+) -> dict:
+    """`features` = `day_features(...)`; nur nötig, wenn die Sitzung Filter hat."""
     tz = session.timezone
     pip = PIP_SIZE[session.symbol]
     module = session.module
     local = candles_utc.tz_convert(tz)
     now = (now or pd.Timestamp.now(tz="UTC")).tz_convert(tz)
 
-    # Nur abgeschlossene Kerzen benutzen (die laufende Kerze kann sich noch ändern)
     candle_length = timedelta(minutes=5)
     local = local[local.index + candle_length <= now]
-    day = local.index[-1].date()
+    trading_days = sorted({d for d in local.index.date if d.weekday() < 5})
+    day = trading_days[-1] if trading_days else local.index[-1].date()  # am Wochenende → Freitag
     today = local[local.index.date == day]
+    counts = pd.Series(local.index.date).value_counts()
+    earlier = [d for d in trading_days if d < day and counts.get(d, 0) >= 100]
+    prev = local[local.index.date == earlier[-1]] if earlier else None
 
     view: dict = {
         "session": session.name,
@@ -66,6 +100,8 @@ def session_view(candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timest
         },
         "levels": {},
         "trade": None,
+         "prev_day": {"date": earlier[-1].isoformat(), "high": float(prev.high.max()), "low": float(prev.low.min())}
+        if prev is not None and not prev.empty else None,
     }
 
     t_now = now.time() if now.date() == day else datetime.max.time()  # vergangener Tag → alles vorbei
@@ -93,6 +129,11 @@ def session_view(candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timest
         return done("range_building", f"Spanne bildet sich: bisher {width} Pips")
     if not session.min_range_pips <= width <= session.max_range_pips:
         return done("filtered", f"Spanne {width} Pips – außerhalb {session.min_range_pips}–{session.max_range_pips}, heute kein Trade")
+    if session.filters:
+        row = features.loc[day] if features is not None and day in features.index else None
+        blocked = filter_reason(session.filters, row)
+        if blocked:
+            return done("filtered", f"{blocked} – heute kein Trade")
 
     rng = daily_ranges(today, session).iloc[-1]
     entry = find_entry(today, rng.range_high, rng.range_low, session, pip)
@@ -132,6 +173,29 @@ def session_view(candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timest
     return done("closed", f"{label} {entry.time:%H:%M} → {reasons[exit_.reason]} {exit_.time:%H:%M}: {r_now:+.2f} R")
 
 
+MARKET_OPENS = [
+    ("Tokio", "Asia/Tokyo", "09:00"),
+    ("London", "Europe/London", "08:00"),
+    ("New York", "America/New_York", "09:30"),
+]
+
+
+def session_opens(candles_utc: pd.DataFrame) -> list[dict]:
+    if candles_utc.empty:
+        return []
+    first, last = candles_utc.index[0], candles_utc.index[-1]
+    days = pd.date_range(first.normalize() - pd.Timedelta(days=1), last.normalize() + pd.Timedelta(days=1), freq="D")
+    opens = []
+    for d in days:
+        if d.weekday() >= 5:
+            continue
+        for name, tz, hhmm in MARKET_OPENS:
+            t = pd.Timestamp(f"{d.date()} {hhmm}").tz_localize(tz).tz_convert("UTC")
+            if first <= t <= last:
+                opens.append({"time": t.isoformat(), "label": name})
+    return sorted(opens, key=lambda o: o["time"])
+
+
 def candles_json(candles_utc: pd.DataFrame) -> list[dict]:
     return [
         {"time": ts.isoformat(), "open": round(r.open, 6), "high": round(r.high, 6),
@@ -141,19 +205,31 @@ def candles_json(candles_utc: pd.DataFrame) -> list[dict]:
 
 
 def live_view(spec: StrategySpec, symbol: str | None = None) -> dict:
-    """Alle verfügbaren Kerzen eines Marktes + die Sessions der Strategie, die diesen Markt handeln."""
     symbol = symbol or spec.sessions[0].symbol
     if symbol not in SYMBOLS:
         raise ValueError(f"Markt {symbol} wird nicht unterstützt")
 
-    candles = fetch_intraday(symbol)
+    m1 = fetch_intraday(symbol)
+    m5 = to_m5(m1)  
+    now = pd.Timestamp.now(tz="UTC")
+    mine = [s for s in spec.sessions if s.symbol == symbol]
+
+    # Merkmale für die Filter: Spanne aus M5, Vortage aus Stundenkerzen (ohne Historie → Filter blockieren ehrlich)
+    features: dict[str, pd.DataFrame | None] = {}
+    for session in mine:
+        if session.filters:
+            try:
+                features[session.name] = day_features(m5, session, history_utc=fetch_history(symbol))
+            except Exception:
+                features[session.name] = None
+
+    signals = [sig.model_dump(mode="json") for session in mine
+               for sig in evaluate_days(m5, session, now, features=features.get(session.name))]
     sessions = []
-    for session in spec.sessions:
-        if session.symbol != symbol:
-            continue
+    for session in mine:
         try:
-            sessions.append(session_view(candles, session))
-        except Exception as e:  # Live-Daten sind „Best Effort“ – eine Session soll nicht alles abbrechen
+            sessions.append(session_view(m5, session, features=features.get(session.name)))
+        except Exception as e:  
             sessions.append({"session": session.name, "symbol": symbol, "status": "error", "status_text": str(e)})
 
     return {
@@ -162,7 +238,10 @@ def live_view(spec: StrategySpec, symbol: str | None = None) -> dict:
         "symbol": symbol,
         "symbols": SYMBOLS,
         "timezone": spec.sessions[0].timezone,
-        "candles": candles_json(candles),
+        "base_minutes": 1, 
+        "candles": candles_json(m1),
+        "opens": session_opens(m1),
+        "signals": signals,
         "sessions": sessions,
     }
 

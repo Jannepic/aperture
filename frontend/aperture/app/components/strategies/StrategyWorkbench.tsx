@@ -154,6 +154,33 @@ export default function StrategyWorkbench() {
     setDocumentText(await file.text());
   }
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  async function handleDelete(s: StoredStrategy) {
+    setDeletingId(s.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/strategies/${s.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setError(
+          res.status === 405
+            ? "Löschen ist im Backend noch nicht eingebaut (Endpoint DELETE /strategies/{id} fehlt)."
+            : await readError(res),
+        );
+        return;
+      }
+      setStrategies((prev) => prev.filter((x) => x.id !== s.id));
+      setNotice(`„${s.name}“ gelöscht – inklusive aller Backtest-Läufe dieser Strategie.`);
+    } catch {
+      setError("Backend nicht erreichbar.");
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+    }
+  }
+
   function openStored(s: StoredStrategy) {
     setSpec(normalizeSpec(s.spec));
     setDocumentText(s.source_text ?? "");
@@ -270,10 +297,10 @@ export default function StrategyWorkbench() {
           )}
           <ul className="mt-4 space-y-2">
             {strategies.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className="group relative">
                 <button
                   onClick={() => openStored(s)}
-                  className="w-full rounded-xl bg-white/[0.04] px-4 py-3 text-left ring-1 ring-white/10 transition hover:bg-white/10"
+                  className="w-full rounded-xl bg-white/[0.04] py-3 pl-4 pr-10 text-left ring-1 ring-white/10 transition hover:bg-white/10"
                 >
                   <p className="truncate text-sm font-medium">{s.name}</p>
                   <p className="mt-0.5 text-xs text-white/50">
@@ -281,6 +308,36 @@ export default function StrategyWorkbench() {
                     {new Date(s.created_at).toLocaleDateString("de-DE")}
                   </p>
                 </button>
+
+                {/* Löschen: erst Papierkorb, dann Bestätigung direkt in der Zeile */}
+                {confirmDeleteId === s.id ? (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-100 ring-1 ring-red-300/30">
+                    <span>Wirklich löschen? Backtests werden mitgelöscht.</span>
+                    <span className="flex shrink-0 gap-1.5">
+                      <button
+                        onClick={() => handleDelete(s)}
+                        disabled={deletingId === s.id}
+                        className="rounded-md bg-red-400/80 px-2 py-0.5 font-medium text-white hover:bg-red-400 disabled:opacity-60"
+                      >
+                        {deletingId === s.id ? "…" : "Löschen"}
+                      </button>
+                      <button onClick={() => setConfirmDeleteId(null)} className="rounded-md px-2 py-0.5 text-white/70 hover:bg-white/10">
+                        Nein
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmDeleteId(s.id)}
+                    className="absolute right-2 top-2.5 rounded-md p-1.5 text-white/30 opacity-0 transition hover:bg-red-500/20 hover:text-red-200 focus:opacity-100 group-hover:opacity-100"
+                    title="Strategie löschen"
+                    aria-label={`${s.name} löschen`}
+                  >
+                    <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+                      <path fillRule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                )}
               </li>
             ))}
           </ul>

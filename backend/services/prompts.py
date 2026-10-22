@@ -44,6 +44,9 @@ abbildbar ist. Du bewertest die Strategie nicht und verbesserst sie nicht.
    `unsupported`, z. B. andere Module (Umkehr, Fix, Zins-Divergenz), News-Sperren,
    Spread-Filter, LLM-Filter, Korrelations- oder Klumpenregeln, nicht unterstützte Märkte,
    Sitzungen ohne Ausbruch.
+5b. `filters` einer Sitzung lässt du leer (`[]`), außer das Dokument nennt ausdrücklich eine
+   Tagesbedingung, die genau einem Merkmal aus dem Schema entspricht (z. B. „freitags nicht handeln“ →
+   feature feat_weekday, mode skip, min 4, max 4). Im Zweifel: leer lassen und in `unsupported` melden.
 6. Fehlt ein Pflichtwert der RiskLimits im Dokument, setze den konservativsten erlaubten Wert
    (risk_per_trade_pct 0.5, daily_stop_pct 1.5, max_drawdown_pause_pct 6,
    max_trades_per_session 1) und vermerke das in `unsupported` als

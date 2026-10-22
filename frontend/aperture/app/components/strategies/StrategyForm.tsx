@@ -2,7 +2,10 @@
 
 import {
   emptySession,
+  FEATURE_INFO,
   type BreakoutModule,
+  type FeatureFilter,
+  type FilterFeature,
   type RiskLimits,
   type SessionRule,
   type StrategySpec,
@@ -81,6 +84,14 @@ export default function StrategyForm({
 
   const setModule = (index: number, patch: Partial<BreakoutModule>) =>
     setSession(index, { module: { ...spec.sessions[index].module, ...patch } });
+
+  const filtersOf = (index: number) => spec.sessions[index].filters ?? [];
+  const setFilter = (index: number, fi: number, patch: Partial<FeatureFilter>) =>
+    setSession(index, { filters: filtersOf(index).map((f, j) => (j === fi ? { ...f, ...patch } : f)) });
+  const addFilter = (index: number) =>
+    setSession(index, { filters: [...filtersOf(index), { feature: "feat_prev_trend", mode: "skip", min: null, max: -0.5 }] });
+  const removeFilter = (index: number, fi: number) =>
+    setSession(index, { filters: filtersOf(index).filter((_, j) => j !== fi) });
 
   const removeSession = (index: number) =>
     onChange({ ...spec, sessions: spec.sessions.filter((_, i) => i !== index) });
@@ -232,6 +243,56 @@ export default function StrategyForm({
             <Field label="Breakeven ab (R)" hint="optional">
               <NumberInput allowEmpty value={session.module.breakeven_at_r} onChange={(v) => setModule(i, { breakeven_at_r: v })} />
             </Field>
+          </div>
+
+          <p className="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-fuchsia-200/80">Filter</p>
+          <p className="mb-3 text-[11px] text-white/45">
+            Bedingungen, die bei Einstiegsbeginn feststehen – z. B. aus dem Muster-Explorer. Grenzen inklusive, leer = offen.
+          </p>
+          <div className="space-y-3">
+            {filtersOf(i).map((f, fi) => (
+              <div key={fi} className="rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+                <div className="grid gap-3 sm:grid-cols-[2fr_1.4fr_1fr_1fr_auto] sm:items-end">
+                  <Field label="Merkmal" hint={FEATURE_INFO[f.feature]?.hint}>
+                    <select
+                      className={inputClass}
+                      value={f.feature}
+                      onChange={(e) => setFilter(i, fi, { feature: e.target.value as FilterFeature })}
+                    >
+                      {(Object.keys(FEATURE_INFO) as FilterFeature[]).map((k) => (
+                        <option key={k} value={k}>{FEATURE_INFO[k].short}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Wenn im Bereich">
+                    <select
+                      className={inputClass}
+                      value={f.mode}
+                      onChange={(e) => setFilter(i, fi, { mode: e.target.value as FeatureFilter["mode"] })}
+                    >
+                      <option value="skip">nicht handeln</option>
+                      <option value="only">nur dann handeln</option>
+                    </select>
+                  </Field>
+                  <Field label="von (min)">
+                    <NumberInput allowEmpty value={f.min} onChange={(v) => setFilter(i, fi, { min: v })} />
+                  </Field>
+                  <Field label="bis (max)">
+                    <NumberInput allowEmpty value={f.max} onChange={(v) => setFilter(i, fi, { max: v })} />
+                  </Field>
+                  <button onClick={() => removeFilter(i, fi)} className="pb-2 text-xs text-white/50 transition hover:text-red-300">
+                    Entfernen
+                  </button>
+                </div>
+                {f.note && <p className="mt-2 text-[11px] text-white/40">{f.note}</p>}
+              </div>
+            ))}
+            <button
+              onClick={() => addFilter(i)}
+              className="rounded-lg border border-dashed border-white/20 px-3 py-1.5 text-xs text-white/60 transition hover:border-fuchsia-300/50 hover:text-white"
+            >
+              + Filter
+            </button>
           </div>
         </Card>
       ))}

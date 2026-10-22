@@ -4,12 +4,13 @@ from typing import Literal, NamedTuple
 import pandas as pd
 from pydantic import BaseModel
 
+from domain.features import day_features, filter_reason
 from domain.ranges import PIP_SIZE, daily_ranges
 from domain.strategy import SessionRule, StrategySpec
 
 Direction = Literal["long", "short"]
 ExitReason = Literal["stop", "target", "breakeven", "time"]
-SkipReason = Literal["range_too_narrow", "range_too_wide", "no_breakout", "stop_too_wide"]
+SkipReason = Literal["range_too_narrow", "range_too_wide", "filtered", "no_breakout", "stop_too_wide"]
 
 
 class Trade(BaseModel):
@@ -158,7 +159,9 @@ def run_backtest(
     candles_by_symbol: dict[str, pd.DataFrame],
     spec: StrategySpec,
     cost_pips: float = 1.0,
+    start: date | None = None,
 ) -> BacktestResult:
+    """`start`: Tage davor nur als Vorlauf benutzen (z. B. für die 50-Tage-Werte der Filter), nicht handeln."""
     trades: list[Trade] = []
     skipped: list[SkippedDay] = []
 
@@ -168,8 +171,11 @@ def run_backtest(
         local = candles_by_symbol[session.symbol].tz_convert(session.timezone)
         ranges = daily_ranges(local, session)
         days = {d: candles for d, candles in local.groupby(local.index.date)}  # einmal nach Tagen aufteilen
+        features = day_features(local, session) if session.filters else None
 
         for day_date, row in ranges.iterrows():
+            if start is not None and day_date < start:
+                continue
             def skip(reason: SkipReason, detail: str | None = None) -> None:
                 skipped.append(SkippedDay(date=day_date, session=session.name, reason=reason, detail=detail))
 
@@ -180,6 +186,13 @@ def run_backtest(
             if row.width_pips > session.max_range_pips:
                 skip("range_too_wide", f"{row.width_pips} Pips")
                 continue
+
+            # 1b. Filter-Bausteine (Merkmale stehen bei Einstiegsbeginn fest)
+            if features is not None:
+                reason = filter_reason(session.filters, features.loc[day_date] if day_date in features.index else None)
+                if reason:
+                    skip("filtered", reason)
+                    continue
 
             # 2. Ausbruch suchen
             day = days[day_date]

@@ -3,6 +3,247 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 22.10.2026
+
+### 16:25 – Filter auch in Live-Ansicht und Replay („Erledige diese Aufgabe hier: Filter-Bausteine in Live-Ansicht und Replay prüfen“)
+- `backend/domain/features.py` – Z. 15: `MIN_MINUTES` statt `MIN_CANDLES` (Vortag zählt nach Minuten → klappt mit
+  M5 und Stundenkerzen, Z. 74–75); `day_features(..., history_utc=None)` (Z. 85–96): Vortage optional aus anderen Kerzen
+- `backend/domain/signals.py` – `evaluate_day(..., features)` / `evaluate_days(..., features)` (Z. 50, 119):
+  Filter nach dem Spannen-Filter wie im Backtest (Z. 70–77) → Status „filtered“ mit Grund
+- `backend/services/live.py` – `fetch_history` (Z. 49): Yahoo-Stundenkerzen 6 Monate, Cache 1 h; `session_view(...,
+  features)` prüft Filter (Z. 131–136); `live_view` berechnet Merkmale aus M5 + Stundenkerzen (Z. 216–224), ohne
+  Historie blockieren die Filter ehrlich („Merkmale fehlen“)
+- `backend/services/replay.py` Z. 24–27, 43–46: mit Filtern immer Vorjahr laden, Merkmale wie im Backtest aus M5
+- `frontend/.../strategies/types.ts` Z. 65: `humanizeFeatures` (feat_… → Kurzname); genutzt in `LiveChart.tsx` Z. 653
+  (⊘-Marker) und `LivePanel.tsx` Z. 320 (Status-Text)
+- Geprüft: Backtest 2016–2025 mit Filter unverändert (1.144 Trades, −0,040 R); Replay vs. Backtest an allen 260
+  Tagen 2025 gleich (39 gefiltert, R gleich nach Herausrechnen der Kosten); Live mit echten Yahoo-Daten: Merkmale der
+  letzten 5 Tage vorhanden, Gegenprobe (Filter blockiert alle Wochentage) → überall „filtered“
+
+### 16:19 – Mustererkennung Schritt 3: Filter-Bausteine („ja mach schritt 3 die filter-bausteine“)
+- `backend/domain/strategy.py` Z. 24–60: `FilterFeature` (14 Merkmale), `FeatureFilter` (feature, mode skip/only,
+  min/max inklusive, note; Validator; `matches`/`blocks`); Z. 73: `SessionRule.filters` (Standard leer → alte
+  Strategien bleiben gültig)
+- `backend/domain/features.py` – Import von `run_backtest` in `day_outcomes` verschoben (Z. 120, sonst Kreis-Import),
+  Ergebnisse immer ohne Filter (Z. 123), Abgleich FEATURES ↔ FilterFeature, `filter_reason` (Z. 157)
+- `backend/domain/backtest.py` – `SkipReason` + „filtered“; `run_backtest(..., start=None)` (Z. 162): Merkmale
+  einmal pro Sitzung (Z. 174), Filter nach dem Spannen-Filter (Z. 190), Tage vor `start` nur Vorlauf
+- `backend/services/backtests.py` Z. 33–40: mit Filtern ein Jahr Vorlauf laden, dort nicht handeln
+- `backend/domain/patterns.py` – Wochentag/Monat: lo = hi = Wert (für „als Filter übernehmen“)
+- `backend/services/prompts.py` Z. 47: Regel 5b – `filters` nur bei ausdrücklicher Tagesbedingung, sonst leer
+- `frontend/.../strategies/types.ts` Z. 22–64: `FilterFeature`, `FeatureFilter`, `FEATURE_INFO`, `describeFilter`;
+  `filters` in `SessionRule`, `emptySession`, `normalizeSpec`
+- `frontend/.../strategies/StrategyForm.tsx` Z. 86–94, 248 ff.: Abschnitt „Filter“ je Sitzung (hinzufügen/ändern/entfernen)
+- `frontend/.../backtests/BasisCard.tsx`: Filter in „Grundlage dieses Tests“; `BacktestWorkbench.tsx`: Label „Filter“
+- `frontend/.../patterns/PatternWorkbench.tsx` Z. 145 ff.: „Als Filter testen“ speichert eine Kopie der Strategie mit
+  dem Fund als Filter (Original bleibt), danach Link zum Backtest; Kurznamen aus `FEATURE_INFO`
+- Geprüft: Validierung lehnt Filter ohne Grenze / min > max / unbekanntes Merkmal ab; Parser-Evaluation weiter
+  108/108 (`eval/parser_eval_results.json` neu geschrieben); Filter „Vortag-Trend ≤ −0,49 → nicht handeln“:
+  dev −0,065 → −0,031 R, val −0,064 → −0,035 R, 2016–2025 −0,051 → −0,040 R (Summe −73,9 → −45,9 R)
+- Noch NICHT: Live-Ansicht und Replay prüfen die Filter nicht (zeigen ggf. Trades, die der Backtest filtert)
+
+### 16:12 – Mustererkennung Schritt 2: Muster-Explorer + Tab „Muster“ („ja mach schritt 2“)
+- `backend/domain/patterns.py` – neu: `PeriodStat`, `PatternBucket`, `FeaturePatterns`, `PatternReport` (Z. 30–70);
+  `_stat` (Gruppe vs. Rest, Welch-t, Z. 73), `_buckets` (Fünftel-Grenzen nur aus dev; Wochentag/Monat einzeln, Z. 99),
+  `explore_patterns` (Z. 120): Benjamini-Hochberg q = 10 % → bestätigt/Kandidat/nicht bestätigt; zweite Stufe
+  unkorrigiert p < 5 % → „Hinweis hält“/„Hinweis verschwindet“ (Z. 165 ff.); Holdout nie benutzt
+- `backend/services/patterns.py` – neu: `pattern_report(spec, session)` lädt nur 2009–2022, Cache pro Sitzungsregeln
+- `backend/main.py` – `GET /patterns/{strategy_id}?session=` (am Dateiende), Import `pattern_report`
+- `frontend/aperture/app/patterns/page.tsx`, `app/components/patterns/types.ts`, `PatternWorkbench.tsx` – neuer Tab:
+  Auswahl Strategie/Sitzung, Datensplit-Leiste (Suche/Prüfung/Holdout gesperrt), Überblick (Tests, Funde, halten),
+  Fund-Karten (Gruppe vs. Rest auf dev und val), Übersicht aller Merkmale als Farbtabelle, Lesehilfe
+- `frontend/aperture/app/components/NavTabs.tsx` – Tab „Muster“
+- Ergebnis GBPUSD Morgen: 77 Tests, nichts übersteht die strenge Korrektur; 11 Hinweise, 2 halten auf 2020–2022
+  (Vortag stark fallend, Vortag unruhig); u. a. „Dienstag gut“ verschwindet
+
+### 15:59 – Mustererkennung Schritt 1: `domain/features.py` („ja leg los mit features.py“)
+- `backend/domain/features.py` – neu:
+  - Z. 17–44: `FEATURES` (14 Merkmale mit Erklärung), `OUTCOMES` (7 Ergebnisse), `PERIODS` (dev 2010–2019,
+    val 2020–2022, holdout ab 2023); Z. 47 `period_of`
+  - Z. 52 `_range_window` (Spanne pro Tag), Z. 62 `_previous_days` (vollständige Handelstage, Ø Tagesspanne 5/14/50)
+  - Z. 77 `day_features` – Merkmale nur aus Spanne + Vortagen; `merge_asof(allow_exact_matches=False)` ordnet
+    jedem Tag den letzten vollständigen Tag DAVOR zu (kein Lookahead)
+  - Z. 115 `day_outcomes` – Trade-Ergebnis aus `run_backtest` + Kursbewegung 09:00–flat; Z. 147 `feature_table`
+  - Z. 154 ff.: Testblock mit Lookahead-Probe (5 Tage, Daten ab 09:00 abgeschnitten → Merkmale identisch) und
+    Ø R je Fünftel von 4 Merkmalen auf den dev-Daten
+- Ergebnis GBPUSD: 4.155 Handelstage; stärkster Fund „Vortag stark fallend“ dev −0,20 R (t −3,84), einmal auf val
+  geprüft: −0,18 R (t −1,81, n 88) – gleiche Richtung, noch nicht sicher
+
+### 15:44 – Insights angeschlossen + Karte „Ist das Zufall?“ („mach 1 und 2“)
+- `backend/services/backtests.py` Z. 12, 73: jeder neue Lauf speichert `result.insights` (`build_insights`);
+  Z. 108–113: `ensure_insights` rechnet Insights für ältere Läufe aus den gespeicherten Trades nach
+- `backend/main.py` Z. 10, 99–101: `GET /backtests/{id}` ruft `ensure_insights` auf
+- `frontend/aperture/app/components/backtests/types.ts` Z. 53–80: `GroupStat`, `BacktestInsights`, `insights` in `BacktestDetails`
+- `frontend/aperture/app/components/backtests/SignificanceCard.tsx` – neu: Gesamturteil (t-Wert aller Trades),
+  auffällige Gruppen, Warnung vor Mehrfachtests (getestete Gruppen × 5 %), t-Balken je Wochentag/Richtung/
+  Stop-Größe/Jahr (±2 gestrichelt, < 30 Trades blass)
+- `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` Z. 9, 333: Karte unter „Wann funktioniert die Strategie?“
+
+### 15:39 – Regel geändert: Claude darf programmieren („ändere in der claude.md wieder ab, dass du programmieren kannst“)
+- `CLAUDE.md` – Abschnitt „Oberste Regel: Claude ist Tutor …“ ersetzt durch „Zusammenarbeit: Claude programmiert,
+  Janne versteht und entscheidet“ (alle Stufen erlaubt; erklären mit Datei + Zeile; weiterhin keine Installationen,
+  Commits, Secrets; Vermerk-Pflicht bleibt)
+
+### 15:37 – D1: `domain/insights.py` („programmiere es einfach“ – 🧠 Kern, nur diese Datei)
+- `backend/domain/insights.py` – neu: `InsightTrade` (passt auf `Trade` und gespeicherte Trade-Zeilen, `r`/`r_multiple`),
+  `GroupStat` (n, Trefferquote, Ø R, Summe, t-Wert, `reliable` ab 30 Trades), `Notable`, `BacktestInsights`,
+  `group_stat`, `group_by`, `stop_bucket`, `build_insights` (Gesamt, Drawdown, Verlustserie, profitable Jahre,
+  Gruppen nach Jahr/Wochentag/Richtung/Ausstieg/Sitzung/Stop-Pips, auffällige Gruppen mit |t| ≥ 2, Anzahl getesteter
+  Gruppen), Testblock über GBPUSD 2016–2025
+- Ergebnis A1: 1.440 Trades → ~4.600 Zeichen JSON; auffällig: Freitag (t −2,42), Long (t −2,27) bei 22 getesteten Gruppen
+
+## 20.10.2026
+
+### 09:55 – Chart: Labels ohne Überlappung, Was-wäre-wenn-Vorschau, ziehbare Preisachse (UI 🎨, „mach beides“)
+- `frontend/aperture/app/components/live/LiveChart.tsx`
+  - Z. 366–391: `renderLabels` – Preis-Schilder rechts werden gesammelt (`level()` zeichnet nur noch die Linie) und
+    auseinandergeschoben (min. 17 px), mit kleinem Verbindungsstrich zur echten Höhe
+  - Z. 276–300: `previews` – solange Status `waiting_breakout`: Einstieg am Trigger, Stop (Mitte bzw. Gegenseite),
+    Ziel (`target_r`), Stop-Pips vs. `max_stop_pips` – gleiche Regeln wie im Backend, nur zur Anzeige
+  - Z. 666–698: Vorschau zeichnen (blasse grüne/rote Kästen ab Einstiegsfenster bis flat, Beschriftung „≈“;
+    zu weiter Stop → „kein Trade“)
+  - Z. 146–148, 317–322: Preisachse: `yView` (zoom/pan), `clipPath` für den Plotbereich
+  - Z. 208–227: Mausrad über einer Preisachse = Höhe ändern
+  - Z. 396–413, 415–420, 467: an der Achse ziehen = strecken/stauchen, Doppelklick = automatisch; bei manueller Höhe
+    verschiebt Ziehen im Chart auch senkrecht
+  - Z. 451: Knopf „↕ auto“, ⟲ setzt auch die Höhe zurück; Z. 704–705: ns-resize-Mauszeiger über den Achsen
+  - Neue Prop `modules` (Regeln je Sitzung), Layer `preview`
+- `frontend/aperture/app/components/live/LayerPanel.tsx` Z. 38: Checkbox „Was-wäre-wenn“
+- `frontend/aperture/app/components/live/LivePanel.tsx` Z. 344: übergibt die Module der gewählten Strategie an den Chart
+
+### 09:26 – Präsentation aktualisiert + deutsche Fassung („update die presentation.md und mach eine version auf deutsch“)
+- `PRESENTATION.md` – ergänzt: Replay/Live in Lösung + Demo (Schritte 5–6), Yahoo-Grenze (ein Kurs pro Minute) bei
+  den Daten, handgeprüfte Tage, pytest, neue Folie „Backtest-Annahmen“ (Strategie vs. Engine) mit R-Erklärung,
+  Ausblick aktualisiert (cTrader/Orderbuch, Signal-Journal, Optimierung mit Out-of-Sample), 3 neue Fragen (R,
+  beste Parameter/Overfitting, wie live ist Live)
+- `PRESENTATION.de.md` – neu: dieselbe Gliederung auf Deutsch
+
+## 19.10.2026
+
+### 19:48 – Chart ruckelt beim Rauszoomen → Performance (UI 🎨)
+Ursache: pro Zoom-Schritt ~21.600 `toLocaleString(…, { timeZone })`-Aufrufe (~0,8 s gemessen) + >10.000 SVG-Elemente.
+- `frontend/aperture/app/components/live/LiveChart.tsx`
+  - Z. 85–107: `aggregate` berechnet lokale Zeit (`day`, `mod` = Minute des Tages, `hhmm`) einmal pro Kerze mit EINEM
+    `Intl.DateTimeFormat` (~30 ms für 7.200 Kerzen, nur bei neuen Daten)
+  - Z. 180–218: Mausrad-Events werden gesammelt und per `requestAnimationFrame` max. einmal pro Bild angewendet,
+    stufenloser Zoom (`Math.exp(delta)`), Handler nur einmal registriert (`viewRef`)
+  - Z. 264–268: Min/Max per Schleife statt Riesen-Array
+  - Z. 287, 294–297: Achse + ⊘-Marker nutzen die vorberechneten Felder
+  - Z. 332: Hover nur bei Änderung neu setzen
+  - Z. 483–503: Kerzen als 4 `<path>` (Dochte/Körper je Farbe) statt je `<g><line><rect>` pro Kerze
+
+### 19:28 – Chart: echte 1m-Kerzen + in ältere Tage blättern (UI 🎨)
+Ursache „nur Striche“: Yahoo liefert für Forex im 1m-Takt nur einen Kurs pro Minute (O = H = L = C bei 100 % der Kerzen).
+- `frontend/aperture/app/components/live/LiveChart.tsx`
+  - Z. 74–83: `isSnapshotData` (erkennt solche Daten), `fromSnapshots` (Open = Schluss der Minute davor) – nur Anzeige,
+    Backend/Strategie-Auswertung unverändert
+  - Z. 132: `all` = **alle** geladenen Kerzen (vorher auf den Zeitraum zugeschnitten) → Ziehen nach links zeigt ältere Tage
+  - Z. 137–165: Zeitraum (Sitzung/1 Tag/3 Tage/Alle) bestimmt nur noch den Start-Ausschnitt; max. 240 bzw. 320 Kerzen
+  - Z. 209–220: `visible`/`clampIdx`/`zoneVisible` → Spanne, Einstiegsfenster, Linien, Trade-Zonen auch teilweise im Bild;
+    heutige Linien werden nicht mehr über alte Tage gezeichnet
+  - Z. 308–333: `panBy` + Navigationsleiste über dem Chart (sichtbarer Zeitraum, ◀ älter, neuer ▶, −, +, ⟲) –
+    ersetzt die Zoom-Leiste, die im Chart über der Kurs-Achse lag
+  - Z. 522: „Jetzt“-Linie nur, wenn die neueste Kerze im Bild ist
+  - Z. 546–551: Hinweis unter dem Chart, dass die Kerzen aus Minutenkursen abgeleitet sind
+- `frontend/aperture/app/components/live/LivePanel.tsx` Z. 74: „1 Tag“ ohne 1m/3m (wären 1.440 bzw. 480 Kerzen)
+
+### 19:23 – Chart: Zoom + Verschieben, Kerzen bleiben lesbar (UI 🎨)
+Problem: Alle Kerzen des Zeitraums wurden in die feste Breite gequetscht (`step = plotW / n`) → bei 1m/3m nur noch Striche.
+- `frontend/aperture/app/components/live/LiveChart.tsx`
+  - Z. 65–70: Konstanten `W_TOTAL`, `PAD_LEFT`, `PLOT_W`, `DEFAULT_CANDLE_PX` (8 px), `MIN_CANDLE_PX`, `MIN_VISIBLE` (20)
+  - Z. 113–148: State `view` (`count` = sichtbare Kerzen, `end` = letzte, `null` = immer die neueste) + `drag`;
+    `all` = alle Kerzen des Zeitraums, `defaultView` = Start-Ausschnitt (Session: ab 30 Min vor Einstiegsfenster),
+    `startIdx/endIdx` → nur `candles = all.slice(...)` wird gezeichnet
+  - Z. 152–167: Mausrad-Zoom um die Mausposition (natives `wheel`-Event, `passive: false`, damit die Seite nicht scrollt)
+  - Z. 212–213: X-Achse in Minuten-Schritten (5/10/15/30 Min … 1 Tag), max. ~9 Beschriftungen
+  - Z. 255–276: Ziehen = verschieben (`onMove`), `zoomBy` für die Buttons
+  - Z. 279–298: Zoom-Leiste oben rechts (−, +, ⟲ zurücksetzen, Hinweis „Mausrad = Zoom · Ziehen = verschieben“)
+- `frontend/aperture/app/components/live/LivePanel.tsx` Z. 333–334: `key` am `<LiveChart>` → bei neuem Markt/Tag/Zeitraum/
+  Kerzengröße startet der Ausschnitt neu
+
+### Chart verständlicher: beschriftete Steuerleiste + Zeitzone (UI 🎨, Bugfix in eigenem Code)
+- `frontend/aperture/app/components/live/LivePanel.tsx` – neue Hilfskomponente `Control` (Überschrift + Gruppe +
+  Erklärung beim Drüberfahren); Steuerleiste neu: **Ansicht** (Live/Replay), **Tag** (nur Replay), **Markt**,
+  **Zeitraum**, **Kerzengröße**, **Strategie**, „↻ Aktualisieren“ (mit Text statt nur Symbol)
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Achsentitel „Uhrzeit Deutschland (MESZ/MEZ) →“ unter der
+  X-Achse, „Kurs“ über der Y-Achse, Zeitzonen-Kürzel im Tooltip; unterer Rand vergrößert
+- `backend/services/live.py` – `drop_weekend` rechnet jetzt in deutscher Zeit: Fr ab 23:00 bis So 22:00 werden leere
+  Kerzen entfernt, Samstag komplett (vorher tauchte „Sa. 17.10.“ im Chart auf)
+
+### Strategien löschen – Frontend (UI 🎨)
+- `frontend/aperture/app/components/strategies/StrategyWorkbench.tsx` – Papierkorb-Symbol in „Meine Strategien“
+  (erscheint beim Drüberfahren), Bestätigung direkt in der Zeile („Wirklich löschen? Backtests werden mitgelöscht“),
+  `handleDelete` ruft `DELETE /strategies/{id}` auf und entfernt die Strategie aus der Liste; Hinweis, falls der
+  Endpoint im Backend fehlt (405). **Backend-Endpoint schreibt Janne selbst** (Snippet im Chat).
+
+### A · Trade-Zonen + Signal-Marker (gemeinsam: Janne Klassen-Anfang, Rest „mach dann den rest“)
+- `backend/domain/signals.py` – Janne hatte `DaySignals` mit date/session/symbol/status/reason angelegt.
+  Fertiggestellt bzw. korrigiert: Name `DaySignal`, `(BaseModel)`, Typ `date` statt `datetime.date`, `import os` entfernt,
+  restliche Felder (Spanne, Einstieg, Stop/Ziel, Ausstieg, r, outcome). Neu: `outcome_of` (Toleranz ±0,05 R →
+  win/loss/flat), `evaluate_day` (ein Tag → DaySignal, gleiche Logik wie Backtest), `evaluate_days` (alle Handelstage,
+  Feiertage mit < 100 Kerzen übersprungen, „heute“ mit aktueller Uhrzeit). Testblock: Januar 2025 = Handprüfungen.
+- `backend/services/live.py` – `live_view` gibt `signals` (alle Tage der letzten ~5 Handelstage) zurück
+- `backend/services/replay.py` – `replay_view` gibt `signals` für den gewählten Tag zurück
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Typ `DaySignal`, Prop `signals`, Ebenen `zones`/`skipped`;
+  Trade-Zonen als Kasten (grün gewonnen / rot verloren / grau ±0, laufend: Ziel- und Stop-Zone getrennt) mit
+  R-Label; graue ⊘-Marker mit Grund für nicht gehandelte Tage (Position sommerzeit-sicher über `entryStartIdx`)
+- `frontend/aperture/app/components/live/LayerPanel.tsx` – neue Einträge „Trade-Zonen“ und „Nicht gehandelt“,
+  „Trade“ heißt jetzt „Trade (heute)“
+- `frontend/aperture/app/components/live/LivePanel.tsx` – reicht `signals` an den Chart weiter
+
+## 18.10.2026
+
+### Layer-Panel + Vortag H/L + Börseneröffnungen („mach du“)
+- `backend/services/live.py` – `session_view` liefert `prev_day` (Hoch/Tief des letzten vorherigen Handelstages
+  mit ≥ 100 Kerzen, damit Feiertage wie Neujahr übersprungen werden); `MARKET_OPENS` + `session_opens()`:
+  Tokio 09:00, London 08:00, New York 09:30 – jeweils in der eigenen Zeitzone (Sommerzeit automatisch richtig);
+  `live_view` gibt `opens` zurück
+- `backend/services/replay.py` – gibt `session_view` 5 Tage vor dem gewählten Tag mit (für den Vortag), lädt in der
+  ersten Januarwoche zusätzlich das Vorjahr, gibt `opens` zurück
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Typen `LayerKey`, `Layers`, `DEFAULT_LAYERS`, `MarketOpen`,
+  `OPEN_COLORS`; Props `layers`, `opens`; jede Ebene einzeln schaltbar (Spanne, Trigger, Einstiegsfenster, flat,
+  Trade, Kurs, Fadenkreuz); neu gezeichnet: Vortag H/L (cyan, gestrichelt) und Börseneröffnungen (senkrechte Linien);
+  Preis-Skala berücksichtigt nur sichtbare Ebenen
+- `frontend/aperture/app/components/live/LayerPanel.tsx` (neu) – Seitenleiste mit Checkboxen in Gruppen
+  (Strategie / Markt / Ansicht), „alle/keine“, ↺ Standard; Auswahl wird im Browser gespeichert (localStorage)
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Chart + Panel nebeneinander (auf schmalen Bildschirmen
+  untereinander), alte Legende entfernt (steht jetzt im Panel)
+
+### 1m/3m-Chart + Wochenend-Fehler behoben („mach du“)
+- `backend/services/live.py` – `drop_weekend` (Yahoo liefert am Wochenende leere Kerzen → raus),
+  `to_m5` (1m → 5m), `fetch_intraday` holt jetzt 1-Minuten-Kerzen; `session_view` nimmt als „heute“ den letzten
+  Handelstag Mo–Fr (vorher: letzter Tag mit Daten → Samstag → kaputter Chart); `live_view` wertet die Strategie
+  auf M5 aus und schickt M1 an den Chart (`base_minutes: 1`)
+- `backend/services/replay.py` – Strategie auf M5 (wie Backtest), Chart bekommt die 1-Minuten-Kerzen des Tages
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Kerzengrößen 1/3/5/15/60, Kerzenbreite max. 14 px
+  (keine Riesenbalken), Mindest-Zoom bei flachen Daten
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Kerzengrößen 1m/3m/5m/15m/1h, je Zeitraum nur sinnvolle
+  Optionen, 5m mit ● markiert (Kerzengröße der Strategie), Untertitel angepasst
+
+### Replay: historischen Tag im Chart ansehen (#1, „mach #1“)
+- `backend/services/replay.py` (neu) – `replay_view(spec, day, symbol)`: lädt das Jahr aus HistData (`load_candles`,
+  gecacht), schneidet den Kalendertag in der Zeitzone der Strategie aus und wertet ihn mit `session_view` aus
+  (dieselbe Logik wie Live und Backtest, „jetzt“ = Tagesende). Fehler: Wochenende/Feiertag → `LookupError`,
+  Datum außerhalb 2000–2025 oder unbekannter Markt → `ValueError`. Testblock mit den von Hand geprüften Januar-Tagen.
+- `backend/main.py` – Import `date`, `replay_view`; neuer Endpoint `GET /replay/{strategy_id}?day=YYYY-MM-DD&symbol=`
+  (404 kein Handelstag, 400 ungültig)
+- `frontend/aperture/app/components/live/LivePanel.tsx` – Modus **Live | Replay**, Datumsauswahl mit ‹ › (Wochenenden
+  werden übersprungen), Zeiträume im Replay: Sitzung / Ganzer Tag, Hinweis bei Wochenende/Feiertag, `id="chart"`,
+  neue Prop `initialReplayDate`
+- `frontend/aperture/app/page.tsx` – liest `?replay=YYYY-MM-DD` und öffnet den Chart im Replay-Modus
+- `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` – Datum in der Trade-Tabelle ist ein Link
+  `/?replay=<datum>#chart`
+
+## 17.10.2026
+
+### Proxy fertiggestellt („mach selber“, 🔌)
+- `frontend/aperture/proxy.ts` – Janne hatte Funktion `proxy` + Supabase-Client mit Request/Response-Cookies angelegt.
+  Ergänzt: `getClaims()` (prüft/erneuert die Session), Weiterleitungen (nicht eingeloggt → `/login`,
+  eingeloggt auf `/login` → `/`), Rückgabe von `response` (enthält erneuerte Cookies), `config.matcher`
+  (statische Dateien und Bilder ausgenommen), Kommentare.
+- `.claude/launch.json` (neu) – Startkonfiguration „frontend“ (`npm --prefix frontend/aperture run dev`, Port 3000),
+  damit Claude das Frontend für Tests im eingebauten Browser starten kann. Getestet: ohne Login → `/login` (307), Bilder 200.
+
 ## 16.10.2026
 
 ### 23:50 – Abgabe-fertig

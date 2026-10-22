@@ -58,7 +58,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     },
   ];
 
-  const { login } = await searchParams;
+  const { login, replay } = await searchParams;
+  // ?replay=2025-01-14 (z. B. aus der Trade-Tabelle im Backtest) öffnet den Chart im Replay-Modus
+  const replayDate = typeof replay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(replay) ? replay : undefined;
   const playIntro = login === "success";
 
   return (
@@ -79,7 +81,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           ))}
         </section>
 
-        <LivePanel />
+        <LivePanel initialReplayDate={replayDate} />
 
         <section className="mt-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
           <div className="relative overflow-hidden rounded-2xl border border-fuchsia-300/20 bg-gradient-to-br from-fuchsia-500/20 to-violet-600/10 p-8 backdrop-blur-xl">

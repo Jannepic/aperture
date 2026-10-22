@@ -49,8 +49,35 @@ export type BacktestTrade = {
   pnl_usd: number | null;
 };
 
+// Spiegel von backend/domain/insights.py
+export type GroupStat = {
+  label: string;
+  n: number;
+  win_rate: number;
+  avg_r: number;
+  total_r: number;
+  t_stat: number | null;
+  reliable: boolean;
+};
+
+export type BacktestInsights = {
+  overall: GroupStat;
+  max_drawdown_r: number;
+  longest_losing_streak: number;
+  profitable_years: string;
+  by_year: GroupStat[];
+  by_weekday: GroupStat[];
+  by_direction: GroupStat[];
+  by_exit_reason: GroupStat[];
+  by_session: GroupStat[];
+  by_stop_pips: GroupStat[];
+  notable: { dimension: string; label: string; n: number; avg_r: number; t_stat: number }[];
+  groups_tested: number;
+};
+
 export type BacktestDetails = {
   trades: BacktestTrade[];
+  insights?: BacktestInsights | null;
   equity_r: { date: string; r: number }[];
   equity_usd: { date: string; balance: number }[];
   challenge_attempts: {

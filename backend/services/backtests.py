@@ -3,12 +3,14 @@
 Liegt in services/, weil hier Dateien gelesen werden (Kursdaten). Die eigentliche Logik steckt in domain/.
 """
 
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from domain.backtest import run_backtest
 from domain.challenge import PRESETS, simulate_challenges
+from domain.insights import build_insights
 from domain.risk import apply_risk
 from domain.strategy import StrategySpec
 from services.market_data import load_candles
@@ -29,9 +31,13 @@ class BacktestSettings(BaseModel):
 def run_full_backtest(spec: StrategySpec, settings: BacktestSettings) -> tuple[dict, dict]:
     """Gibt (summary, result) zurück: summary = Kennzahlen (klein), result = Details für Charts/Tabellen."""
     symbols = {s.symbol for s in spec.sessions}
-    candles = {symbol: load_candles(symbol, settings.years) for symbol in symbols}
+    years = sorted(settings.years)
+    # Filter brauchen Vorlauf (Ø Tagesspanne über 50 Tage) → ein Jahr davor mitladen, dort aber nicht handeln
+    lead = any(s.filters for s in spec.sessions) and years[0] > 2000
+    load_years = [years[0] - 1, *years] if lead else years
+    candles = {symbol: load_candles(symbol, load_years) for symbol in symbols}
 
-    bt = run_backtest(candles, spec, cost_pips=settings.cost_pips)
+    bt = run_backtest(candles, spec, cost_pips=settings.cost_pips, start=date(years[0], 1, 1) if lead else None)
     risk = apply_risk(bt.trades, spec.risk, settings.start_balance)
     challenge = (
         simulate_challenges(bt.trades, spec.risk, settings.challenge, settings.start_balance)
@@ -68,6 +74,8 @@ def run_full_backtest(spec: StrategySpec, settings: BacktestSettings) -> tuple[d
         ],
         "equity_r": equity_r,
         "equity_usd": [{"date": d.date.isoformat(), "balance": round(d.end, 2)} for d in risk.daily],
+        # verdichtete Kennzahlen + Zufalls-Check (t-Werte) – Grundlage für Karte und KI-Erklärung
+        "insights": build_insights(t.model_dump() for t in bt.trades).model_dump() if bt.trades else None,
         "challenge_attempts": [
             {
                 "start_date": a.start_date.isoformat(), "status": a.status, "days": a.calendar_days,
@@ -100,3 +108,11 @@ if __name__ == "__main__":
         print(f"Lauf {run}: {time.time() - t0:.1f} s")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print("Größe result:", round(len(json.dumps(result)) / 1024), "KB")
+
+
+def ensure_insights(result: dict | None) -> dict | None:
+    """Ältere gespeicherte Läufe haben noch keine Insights → aus den gespeicherten Trades nachrechnen."""
+    if result and "insights" not in result:
+        trades = result.get("trades") or []
+        result["insights"] = build_insights(trades).model_dump() if trades else None
+    return result

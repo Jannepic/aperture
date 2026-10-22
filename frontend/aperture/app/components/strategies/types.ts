@@ -20,6 +20,52 @@ export type BreakoutModule = {
   breakeven_at_r: number | null;
 };
 
+// Merkmale aus backend/domain/features.py (FilterFeature in strategy.py)
+export type FilterFeature =
+  | "feat_weekday" | "feat_month" | "feat_range_pips" | "feat_range_rel" | "feat_asia_drift" | "feat_close_pos"
+  | "feat_above_prev_high_pips" | "feat_below_prev_low_pips" | "feat_prev_range_rel" | "feat_prev_trend"
+  | "feat_prev_close_pos" | "feat_trend_5d" | "feat_vol_regime" | "feat_adr14_pips";
+
+export type FeatureFilter = {
+  feature: FilterFeature;
+  mode: "skip" | "only"; // skip = an Tagen im Bereich nicht handeln, only = nur an Tagen im Bereich
+  min: number | null;
+  max: number | null;
+  note?: string | null;
+};
+
+// Kurzname + Erklärung je Merkmal (Formular, Muster-Explorer, Basis-Karte)
+export const FEATURE_INFO: Record<FilterFeature, { short: string; hint: string }> = {
+  feat_weekday: { short: "Wochentag", hint: "0 = Mo, 1 = Di, 2 = Mi, 3 = Do, 4 = Fr" },
+  feat_month: { short: "Monat", hint: "1 = Jan … 12 = Dez" },
+  feat_range_pips: { short: "Spannen-Breite (Pips)", hint: "Breite der Referenz-Spanne in Pips" },
+  feat_range_rel: { short: "Spanne relativ zur Tagesspanne", hint: "0,5 = halb so breit wie die Ø Tagesspanne der letzten 14 Tage" },
+  feat_asia_drift: { short: "Richtung in der Spanne", hint: "−1 = stark fallend, +1 = stark steigend" },
+  feat_close_pos: { short: "Kurs in der Spanne bei Einstiegsbeginn", hint: "0 = am Tief, 1 = am Hoch" },
+  feat_above_prev_high_pips: { short: "Spannen-Hoch vs. Vortageshoch", hint: "Pips; > 0 = Vortageshoch schon überschritten" },
+  feat_below_prev_low_pips: { short: "Spannen-Tief vs. Vortagestief", hint: "Pips; > 0 = Vortagestief schon unterschritten" },
+  feat_prev_range_rel: { short: "Vortag: Unruhe", hint: "Spanne des Vortags / Ø Tagesspanne; > 1 = unruhiger als sonst" },
+  feat_prev_trend: { short: "Vortag: Trend", hint: "(Schluss − Eröffnung) / Ø Tagesspanne; −0,5 = deutlich gefallen" },
+  feat_prev_close_pos: { short: "Vortag: Schlusslage", hint: "0 = am Tief geschlossen, 1 = am Hoch" },
+  feat_trend_5d: { short: "Trend der letzten 5 Tage", hint: "Bewegung 5 Tage / Ø Tagesspanne" },
+  feat_vol_regime: { short: "Volatilität jetzt vs. sonst", hint: "Ø Tagesspanne 5 Tage / 50 Tage; > 1 = unruhiger als sonst" },
+  feat_adr14_pips: { short: "Ø Tagesspanne (Pips)", hint: "Durchschnitt der letzten 14 Handelstage" },
+};
+
+const fmtNum = (v: number) => String(v).replace(".", ",").replace("-", "−");
+
+// „Vortag: Trend ≤ −0,49 → nicht handeln“
+export function describeFilter(f: FeatureFilter): string {
+  const bounds =
+    f.min == null ? `≤ ${fmtNum(f.max ?? 0)}` : f.max == null ? `≥ ${fmtNum(f.min)}` : f.min === f.max ? `= ${fmtNum(f.min)}` : `${fmtNum(f.min)} … ${fmtNum(f.max)}`;
+  return `${FEATURE_INFO[f.feature]?.short ?? f.feature} ${bounds} → ${f.mode === "skip" ? "nicht handeln" : "nur dann handeln"}`;
+}
+
+// Backend-Texte wie „Filter feat_prev_trend = −1,29 …“ lesbar machen → „Filter Vortag: Trend = −1,29 …“
+export function humanizeFeatures(text: string): string {
+  return text.replace(/feat_[a-z0-9_]+/g, (k) => FEATURE_INFO[k as FilterFeature]?.short ?? k);
+}
+
 export type SessionRule = {
   name: string;
   symbol: Symbol;
@@ -32,6 +78,7 @@ export type SessionRule = {
   entry_end: string;
   flat_at: string;
   module: BreakoutModule;
+  filters?: FeatureFilter[];
 };
 
 export type StrategySpec = {
@@ -69,6 +116,7 @@ export function emptySession(): SessionRule {
       target_r: 1.5,
       breakeven_at_r: null,
     },
+    filters: [],
   };
 }
 
@@ -99,6 +147,7 @@ export function normalizeSpec(spec: StrategySpec): StrategySpec {
       entry_start: hhmm(s.entry_start),
       entry_end: hhmm(s.entry_end),
       flat_at: hhmm(s.flat_at),
+      filters: s.filters ?? [],
     })),
   };
 }

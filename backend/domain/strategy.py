@@ -20,6 +20,44 @@ class BreakoutModule(BaseModel):
     breakeven_at_r: float | None = Field(default=None, gt=0)
 
 
+# Merkmale aus domain/features.py, nach denen gefiltert werden kann (nur Daten, die bei Einstiegsbeginn feststehen)
+FilterFeature = Literal[
+    "feat_weekday", "feat_month", "feat_range_pips", "feat_range_rel", "feat_asia_drift", "feat_close_pos",
+    "feat_above_prev_high_pips", "feat_below_prev_low_pips", "feat_prev_range_rel", "feat_prev_trend",
+    "feat_prev_close_pos", "feat_trend_5d", "feat_vol_regime", "feat_adr14_pips",
+]
+
+
+class FeatureFilter(BaseModel):
+    """Bedingung für einen Handelstag, z. B. „nicht handeln, wenn der Vortag stark gefallen ist“.
+
+    Bereich [min, max] (beide Grenzen inklusive, None = offen). mode "skip": an Tagen IM Bereich nicht handeln;
+    mode "only": nur an Tagen im Bereich handeln.
+    """
+
+    feature: FilterFeature
+    mode: Literal["skip", "only"] = "skip"
+    min: float | None = None
+    max: float | None = None
+    note: str | None = None  # Begründung, z. B. „Muster-Explorer: hält auf 2020–2022“
+
+    @model_validator(mode="after")
+    def check_bounds(self):
+        if self.min is None and self.max is None:
+            raise ValueError("Ein Filter braucht mindestens eine Grenze (min oder max)")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError("Filter: min muss kleiner oder gleich max sein")
+        return self
+
+    def matches(self, value: float) -> bool:
+        """Liegt der Wert im Bereich?"""
+        return (self.min is None or value >= self.min) and (self.max is None or value <= self.max)
+
+    def blocks(self, value: float) -> bool:
+        """Verhindert dieser Filter den Handel an einem Tag mit diesem Wert?"""
+        return self.matches(value) if self.mode == "skip" else not self.matches(value)
+
+
 class SessionRule(BaseModel):
     name: str
     symbol: Literal["GBPUSD", "USDJPY"]
@@ -32,6 +70,7 @@ class SessionRule(BaseModel):
     entry_end: time
     flat_at: time
     module: BreakoutModule
+    filters: list[FeatureFilter] = Field(default_factory=list)
 
     @field_validator("range_start", "range_end", "entry_start", "entry_end", "flat_at")
     @classmethod

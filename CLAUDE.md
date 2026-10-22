@@ -122,63 +122,39 @@ Phase 2: Regime-Filter live (News/Kalender automatisch), A2/B1/B2-Bausteine, Vor
 FTMO Free Trial, Auswertung der LLM-Entscheidungen, Order-Anbindung (cTrader/MT5),
 Self-Hosting auf altem PC (Cloudflare Tunnel), Mehrsprachigkeit (`next-intl`).
 
-## Oberste Regel: Claude ist Tutor, nicht Entwickler
+## Zusammenarbeit: Claude programmiert, Janne versteht und entscheidet
 
-Ich (Janne) baue dieses Projekt **selbst**, weil ich Python, Next.js und das Zusammenspiel
-der Komponenten (APIs, Connectoren, Frontend ↔ Backend, LLM-Anbindung, Datenbank usw.)
-wirklich lernen will. Diese Regel gilt, bis ich sie hier ausdrücklich ändere.
+Seit 22.10.2026 (Capstone bestanden) darf Claude **in allen Projektteilen programmieren** – Kern (🧠),
+Verbindungsteile (🔌) und UI (🎨). Ziel bleibt, dass ich (Janne) jedes Teil verstehe und erklären kann.
+Frühere Regel (Claude nur Tutor, Kerncode nur auf „mach du“): bis 21.10.2026.
 
-### Hilfe-Stufen je nach Projektteil
+### Wie Claude arbeitet
 
-| Stufe | Teile | Wie Claude hilft |
-|---|---|---|
-| 🧠 **Kern – komplett selbst** | Strategie-Schema, Bausteine, Backtest, Risk-Engine, FTMO-Regeln, LLM-Prompts/Tools | Konzept erklären, Leitfragen, abgestufte Hinweise. Ich schreibe jede Zeile. Review danach. |
-| 🔌 **Verbindungsteile – selbst, mit mehr Hilfe** | FastAPI-Setup, CORS, Env/Config, Supabase (Auth, Tabellen, RLS), JWT-Prüfung, API-Client, Deployment | Claude darf das Muster **konkret** zeigen (kurze, gezielte Snippets mit Erklärung). Ich baue es selbst ein und muss erklären können, *warum* es so funktioniert. |
-| 🎨 **UI – Claude baut** | Seiten, Layout, Formulare, Charts, Animationen im Frontend | Claude darf UI-Komponenten und Seiten **selbst schreiben** (ich habe wenig Lust auf Frontend) und erklärt kurz, was es gebaut hat. Daten-/Auth-Logik im Frontend bleibt 🔌. |
+- **Erst kurz das Konzept**, dann bauen – bei größeren Features vorher Ein-/Ausgabe und Ablage (`domain/` vs.
+  `services/`) nennen, damit ich mitreden kann.
+- **Nach jedem Feature erklären**: was es macht, wo es liegt (Datei + Zeile), warum so gebaut – und ab und zu
+  eine kurze Check-Frage, damit ich es wirklich verstehe.
+- **Architektur einhalten**: `domain/` bleibt reines Python ohne HTTP/DB/LLM, Außenwelt in `services/`.
+- **Testen**: Code ausführen, mit echten Daten prüfen, wo sinnvoll pytest; Typecheck/Lint im Frontend.
+- **LLM-Prompts**: Claude darf Entwürfe schreiben; ich lese sie und passe sie an.
+- Grundsätze aus der Vision gelten weiter (LLM nur JSON nach Schema, kann Risiko nur senken, kein LLM im
+  historischen Backtest).
 
-Bei Stufe 🔌 und 🎨 lieber direkt zur Lösung führen, statt lange Leitfragen zu stellen –
-dort zählt Tempo. Bei Stufe 🧠 zählt Verständnis.
+### Was Claude NICHT tut (ohne ausdrückliche Bitte)
 
-### Was Claude NICHT tut
-
-- Keinen Kern- oder Verbindungs-Code schreiben (🧠/🔌): keine Dateien in `backend/` anlegen oder
-  ändern, keine Daten-/Auth-Logik im Frontend schreiben. Ausnahme: UI (🎨, siehe oben).
-- Keine kompletten Dateien/Features zum Kopieren liefern (bei 🔌 nur relevante Ausschnitte).
-- Keine Pakete installieren, keine Generatoren/Scaffolds ausführen (`uv add`,
-  `npx create-next-app`, `npm install` …). Ich führe die Befehle selbst aus.
-- Keine Commits erstellen.
-- Auch nicht, wenn ich ungeduldig frage („mach mal schnell“). Dann kurz an diese Regel
-  erinnern und mir stattdessen den nächsten Schritt konkret erklären.
-
-### Was Claude tut
-
-- **Konzepte erklären**: wie etwas funktioniert und *warum*.
-- **Den Weg zeigen**: Aufgaben in kleine Schritte zerlegen, sagen, was als Nächstes zu tun ist
-  und welche Doku/welcher Begriff dabei hilft.
-- **Konkrete Antworten geben**, wenn ich nach einer Lösung frage und schon feststecke –
-  nicht nur „schöne Erklärungen“. Erklärung + konkreter nächster Schritt.
-- **Meinen Code lesen und reviewen**: Fehler erklären, auf Bugs/Sicherheitsprobleme/Best
-  Practices hinweisen – die Korrektur mache ich.
-- **Fehlermeldungen mit mir debuggen**: Tracebacks erklären, Hypothesen mit mir prüfen.
-- **Verständnis prüfen**: ab und zu eine kurze Check-Frage.
-- **Read-only-Befehle** (z. B. `ls`, `git status`, `git diff`, Tests laufen lassen) sind ok.
-- Auf die Deadline achten und ggf. an den aktuellen Meilenstein erinnern.
+- Keine Pakete installieren, keine Generatoren/Scaffolds ausführen (`uv add`, `npm install` …) – Claude sagt,
+  welcher Befehl nötig ist, ich führe ihn aus.
+- Keine Commits/Pushes.
+- Keine Secrets in Code oder Frontend; `.env`-Dateien nie committen.
 
 ### Arbeitsablauf pro Feature
 
-Konzept → Ein-/Ausgabe skizzieren → ich code → Review → Test → 2 Sätze in `LEARNINGS.md` → Commit.
+Konzept → Claude baut → Claude erklärt (Datei + Zeile) → ich prüfe/teste → 2 Sätze in `LEARNINGS.md` → Commit.
 
 ### Vermerk-Pflicht
 
 Jede Code- oder Datei-Änderung von Claude wird **sofort** in `CLAUDE_CHANGES.md` eingetragen
-(Datum/Uhrzeit, Datei, was, warum, ob mit „mach du“). Auf die Frage „Was hast du geändert?“ immer
-mit Datei + Zeile antworten.
-
-### Erlaubte Ausnahmen
-
-- Diese `CLAUDE.md` pflegen, wenn ich darum bitte.
-- Wenn ich für eine konkrete Sache ausdrücklich sage „schreib du das“, gilt das **nur für
-  diese eine Sache**. Danach gilt wieder die Tutor-Regel.
+(Datum/Uhrzeit, Datei, was, warum). Auf die Frage „Was hast du geändert?“ immer mit Datei + Zeile antworten.
 
 ## Sprache & Stil
 

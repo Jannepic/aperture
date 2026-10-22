@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import BasisCard from "@/app/components/backtests/BasisCard";
 import EquityChart from "@/app/components/backtests/EquityChart";
 import InsightsCard from "@/app/components/backtests/InsightsCard";
+import SignificanceCard from "@/app/components/backtests/SignificanceCard";
 import type { BacktestRun, ChallengePreset } from "@/app/components/backtests/types";
 import type { StoredStrategy, StrategySpec } from "@/app/components/strategies/types";
 
@@ -19,6 +20,7 @@ const SKIP_LABELS: Record<string, string> = {
   no_breakout: "Kein Ausbruch",
   range_too_wide: "Spanne zu breit",
   range_too_narrow: "Spanne zu schmal",
+  filtered: "Filter",
   stop_too_wide: "Stop zu weit",
 };
 const EXIT_LABELS: Record<string, string> = { stop: "Stop", target: "Ziel", breakeven: "Einstand", time: "Zeit" };
@@ -329,6 +331,7 @@ function RunResult({
       </section>
 
       {details && details.trades.length > 0 && <InsightsCard trades={details.trades} />}
+      {details?.insights && <SignificanceCard insights={details.insights} />}
 
       {/* Challenge */}
       {challenge && (
@@ -357,7 +360,7 @@ function RunResult({
       {details && details.trades.length > 0 && (
         <section className={card}>
           <h3 className="mb-4 font-semibold">
-            Trades <span className="text-xs font-normal text-white/50">– die letzten 100 von {details.trades.length}</span>
+            Trades <span className="text-xs font-normal text-white/50">– die letzten 100 von {details.trades.length} · Datum anklicken = Tag im Chart ansehen</span>
           </h3>
           <div className="max-h-96 overflow-auto rounded-xl ring-1 ring-white/10">
             <table className="w-full text-left text-sm">
@@ -371,7 +374,15 @@ function RunResult({
               <tbody>
                 {details.trades.slice(-100).reverse().map((t) => (
                   <tr key={`${t.date}-${t.entry_time}-${t.session}`} className="border-t border-white/5">
-                    <td className="px-3 py-1.5 text-white/80">{new Date(t.date).toLocaleDateString("de-DE")}</td>
+                    <td className="px-3 py-1.5">
+                      <Link
+                        href={`/?replay=${t.date}#chart`}
+                        className="text-white/80 underline decoration-white/20 underline-offset-2 hover:text-fuchsia-200 hover:decoration-fuchsia-300"
+                        title="Diesen Tag im Chart ansehen"
+                      >
+                        {new Date(t.date).toLocaleDateString("de-DE")}
+                      </Link>
+                    </td>
                     <td className="px-3 py-1.5">{t.direction === "long" ? "▲ Long" : "▼ Short"}</td>
                     <td className="px-3 py-1.5 text-white/70">{t.entry_time}</td>
                     <td className="px-3 py-1.5 text-white/70">{t.exit_time}</td>

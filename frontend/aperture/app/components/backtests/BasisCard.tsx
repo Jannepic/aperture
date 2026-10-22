@@ -1,5 +1,5 @@
 import type { BacktestRun } from "@/app/components/backtests/types";
-import type { StrategySpec } from "@/app/components/strategies/types";
+import { describeFilter, type StrategySpec } from "@/app/components/strategies/types";
 
 const hhmm = (t: string) => t.slice(0, 5);
 const CHALLENGE_LABEL = { ftmo_2step: "FTMO 2-Step", ftmo_1step: "FTMO 1-Step" } as const;
@@ -40,6 +40,7 @@ export default function BasisCard({ run, spec }: { run: BacktestRun; spec?: Stra
           `Stop ${m.stop === "range_middle" ? "in der Mitte der Spanne" : "an der anderen Seite der Spanne"} (max. ${m.max_stop_pips} Pips, sonst kein Trade), Ziel ${m.target_r} R` +
             (m.breakeven_at_r ? `, Stop auf Einstand ab +${m.breakeven_at_r} R` : ""),
           `Spätestens ${hhmm(s.flat_at)} wird geschlossen`,
+          ...(s.filters ?? []).map((f) => `Filter: ${describeFilter(f)}`),
         ];
       })
     : ["Strategie nicht mehr vorhanden"];
