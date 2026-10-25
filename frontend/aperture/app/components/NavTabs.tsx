@@ -9,6 +9,7 @@ const TABS = [
   { href: "/backtests", label: "Backtest" },
   { href: "/patterns", label: "Muster" },
   { href: "/search", label: "Suche" },
+  { href: "/evolve", label: "Evolution" },
   { href: "/signals", label: "Copy-Check" },
 ];
 

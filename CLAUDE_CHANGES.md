@@ -3,6 +3,29 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 25.10.2026
+
+### – „KI baut eigene Strategien": Neue Module + Genetischer Algorithmus + Frontend-Tab „Evolution"
+- `backend/domain/strategy.py` – neu: `BounceModule` (Mean Reversion an Spanngrenze, zone_pips, stop_buffer_pips),
+  `PullbackModule` (Trend-Rücksetzer nach Ausbruch, breakout_pips, pullback_pips); Union `Module` erweitert
+- `backend/domain/fastbacktest.py` – Bounce-Simulation (Close nahe Rand → Gegenrichtung), Pullback-Simulation
+  (bestätigter Ausbruch + späterer Rücksetzer → Trendrichtung, Ausbruchskerze ausgeschlossen); `params_of` für
+  neue Typen; h_entry/l_entry extrahiert und geteilt, doppeltes `valid` entfernt
+- `backend/domain/evolve.py` – neu (~440 Zeilen): FilterBank aus Dev-Quantilen, Genome-Datenstruktur, random_genome,
+  mutate (target/breakeven/max_stop/filter/module_param/range), crossover, fitness (t-Stat mit Strafen),
+  evolve()-Hauptschleife (Turnier, Elite, Frischblut 10 %, Val-Prüfung Top 20); describe_genome; __main__-Block
+- `backend/services/evolve.py` – neu: Hintergrund-Job wie search.py (EvolveJob, start/get/latest, Thread, Progress)
+- `backend/main.py` – `POST /evolve`, `GET /evolve/latest`, `GET /evolve/{job_id}`; EvolveRequest-Modell
+- `backend/domain/search.py` – KIND_LABEL erweitert: bounce → „Abpraller", pullback → „Rücksetzer"
+- `frontend/aperture/app/components/NavTabs.tsx` – Tab „Evolution" hinzugefügt
+- `frontend/aperture/app/components/search/types.ts` – Candidate.kind um „bounce" | „pullback" erweitert
+- `frontend/aperture/app/components/evolve/types.ts` – neu: EvolveCandidate, GenHistory, EvolveJob
+- `frontend/aperture/app/components/evolve/FitnessChart.tsx` – neu: SVG-Diagramm best_t + avg_t pro Generation
+- `frontend/aperture/app/components/evolve/EvolveWorkbench.tsx` – neu: Haupt-UI (Markt-Auswahl, Parameter,
+  Start-Button, Fortschrittsbalken mit Animation, Fitness-Chart, Statistik-Kacheln, Verdict-Banner,
+  Kandidaten-Karten mit Dev/Val-Vergleich, Filter-Anzeige, Kind-Farben für alle 4 Typen)
+- `frontend/aperture/app/evolve/page.tsx` – neu: Seiten-Route für Evolution-Tab
+
 ## 22.10.2026
 
 ### 23:09 – B · Signal-Prüfer / Tab „Copy-Check“ („wir machen a und b“ – B zuerst, A wartet auf scikit-learn)

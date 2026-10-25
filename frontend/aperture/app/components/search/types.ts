@@ -18,7 +18,7 @@ export type Candidate = {
   id: string;
   symbol: string;
   symbol_label: string;
-  kind: "breakout" | "sweep";
+  kind: "breakout" | "sweep" | "bounce" | "pullback";
   kind_label: string;
   timing: { key: string; label: string; range: string; entry: string; flat: string };
   description: string;

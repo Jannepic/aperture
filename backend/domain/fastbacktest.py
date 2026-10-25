@@ -52,16 +52,19 @@ class DayGrid:
 @dataclass(frozen=True)
 class Params:
     buffer_pips: float
-    stop: str  # "range_middle" | "range_opposite"
+    stop: str  # "range_middle" | "range_opposite" | "sweep_extreme" | "bounce_edge"
     max_stop_pips: float
     target_r: float
     breakeven_at_r: float | None
     min_range_pips: float
     max_range_pips: float
     filters: tuple[FeatureFilter, ...] = ()
-    kind: str = "breakout"  # "breakout" (A1) | "sweep" (A2)
-    sweep_pips: float = 0.0  # nur A2
-    stop_buffer_pips: float = 0.0  # nur A2
+    kind: str = "breakout"  # "breakout" | "sweep" | "bounce" | "pullback"
+    sweep_pips: float = 0.0
+    stop_buffer_pips: float = 0.0
+    zone_pips: float = 0.0       # bounce: wie nah am Rand
+    breakout_pips: float = 0.0   # pullback: bestätigter Ausbruch
+    pullback_pips: float = 0.0   # pullback: Rücksetzer-Zone
 
 
 def _minutes(t: time) -> int:
@@ -138,14 +141,60 @@ def simulate(g: DayGrid, p: Params, cost_pips: float = 1.0, mask: np.ndarray | N
         ok &= allowed & ~np.isnan(v)
 
     c_entry = g.close[:, : g.n_entry]
+    h_entry = g.high[:, : g.n_entry]
+    l_entry = g.low[:, : g.n_entry]
     rows = np.arange(d)
-    if p.kind == "sweep":
+    valid = ~np.isnan(c_entry)
+
+    if p.kind == "bounce":
+        # Mean Reversion: Close nahe am Spannenrand, aber NICHT darüber hinaus → Gegenrichtung
+        zone = p.zone_pips * pip
+        sbuf = p.stop_buffer_pips * pip
+        near_high = valid & \
+            (np.nan_to_num(c_entry, nan=-np.inf) >= (g.range_high - zone)[:, None]) & \
+            (np.nan_to_num(c_entry, nan=np.inf) <= g.range_high[:, None])
+        near_low = valid & \
+            (np.nan_to_num(c_entry, nan=np.inf) <= (g.range_low + zone)[:, None]) & \
+            (np.nan_to_num(c_entry, nan=-np.inf) >= g.range_low[:, None])
+        signal = near_high | near_low
+        has = signal.any(axis=1) & ok
+        i0 = np.where(has, signal.argmax(axis=1), 0)
+        is_long = near_low[rows, i0] & ~near_high[rows, i0]
+        entry = g.close[rows, i0]
+        stop = np.where(is_long, g.range_low - sbuf, g.range_high + sbuf)
+
+    elif p.kind == "pullback":
+        # Trendfortsetzung: bestätigter Ausbruch, dann Rücksetzer zur Spanngrenze
+        bp = p.breakout_pips * pip
+        pp = p.pullback_pips * pip
+        broke_up = np.logical_or.accumulate(
+            np.nan_to_num(c_entry, nan=-np.inf) > (g.range_high + bp)[:, None], axis=1)
+        broke_down = np.logical_or.accumulate(
+            np.nan_to_num(c_entry, nan=np.inf) < (g.range_low - bp)[:, None], axis=1)
+        # Rücksetzer: Close innerhalb pullback_pips des Rands (NICHT die Ausbruchskerze selbst)
+        just_broke_up = np.nan_to_num(c_entry, nan=-np.inf) > (g.range_high + bp)[:, None]
+        just_broke_down = np.nan_to_num(c_entry, nan=np.inf) < (g.range_low - bp)[:, None]
+        pb_long = broke_up & valid & ~just_broke_up & \
+            (np.abs(np.nan_to_num(c_entry, nan=np.inf) - g.range_high[:, None]) <= pp)
+        pb_short = broke_down & valid & ~just_broke_down & \
+            (np.abs(np.nan_to_num(c_entry, nan=np.inf) - g.range_low[:, None]) <= pp)
+        signal = pb_long | pb_short
+        has = signal.any(axis=1) & ok
+        i0 = np.where(has, signal.argmax(axis=1), 0)
+        is_long = pb_long[rows, i0] & ~pb_short[rows, i0]
+        entry = g.close[rows, i0]
+        mid = (g.range_high + g.range_low) / 2
+        if p.stop == "range_middle":
+            stop = mid
+        else:
+            stop = np.where(is_long, g.range_low, g.range_high)
+
+    elif p.kind == "sweep":
         # 2+3 (A2). Sweep über Hoch/unter Tief, dann Schluss zurück IN der Spanne → Gegenrichtung; Stop hinter dem Extrem
-        h_e, l_e = g.high[:, : g.n_entry], g.low[:, : g.n_entry]
+        h_e, l_e = h_entry, l_entry
         sweep, sbuf = p.sweep_pips * pip, p.stop_buffer_pips * pip
         swept_hi = np.logical_or.accumulate(np.nan_to_num(h_e, nan=-np.inf) >= (g.range_high + sweep)[:, None], axis=1)
         swept_lo = np.logical_or.accumulate(np.nan_to_num(l_e, nan=np.inf) <= (g.range_low - sweep)[:, None], axis=1)
-        valid = ~np.isnan(c_entry)
         short_sig = swept_hi & valid & (np.nan_to_num(c_entry, nan=np.inf) < g.range_high[:, None])
         long_sig = swept_lo & valid & (np.nan_to_num(c_entry, nan=-np.inf) > g.range_low[:, None])
         signal = short_sig | long_sig
@@ -263,6 +312,14 @@ def params_of(session: SessionRule) -> Params:
     if m.type == "sweep":
         return Params(0, "sweep_extreme", m.max_stop_pips, m.target_r, m.breakeven_at_r, session.min_range_pips,
                       session.max_range_pips, tuple(session.filters), "sweep", m.sweep_pips, m.stop_buffer_pips)
+    if m.type == "bounce":
+        return Params(0, "bounce_edge", m.max_stop_pips, m.target_r, m.breakeven_at_r, session.min_range_pips,
+                      session.max_range_pips, tuple(session.filters), "bounce",
+                      zone_pips=m.zone_pips, stop_buffer_pips=m.stop_buffer_pips)
+    if m.type == "pullback":
+        return Params(0, m.stop, m.max_stop_pips, m.target_r, m.breakeven_at_r, session.min_range_pips,
+                      session.max_range_pips, tuple(session.filters), "pullback",
+                      breakout_pips=m.breakout_pips, pullback_pips=m.pullback_pips)
     return Params(m.buffer_pips, m.stop, m.max_stop_pips, m.target_r, m.breakeven_at_r,
                   session.min_range_pips, session.max_range_pips, tuple(session.filters))
 

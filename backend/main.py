@@ -13,6 +13,7 @@ from services.backtests import BacktestSettings, ensure_insights, run_full_backt
 from services.db import get_db
 from services.patterns import pattern_report
 from services.search import get_job, latest_job, run_holdout, start_search
+from services.evolve import get_evolve_job, latest_evolve_job, start_evolve
 from services.signal_import import detect_mapping, parse_trades, read_table
 from domain.signal_check import check_provider
 from services.live import live_view
@@ -205,6 +206,36 @@ def search_holdout(job_id: str, candidate_id: str, user: dict = Depends(get_curr
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
+
+
+class EvolveRequest(BaseModel):
+    symbols: list[Symbol] = Field(default=["GBPUSD", "USDJPY"], min_length=1)
+    cost_factor: float = Field(default=1.0, ge=0, le=5)
+    generations: int = Field(default=40, ge=5, le=200)
+    pop_size: int = Field(default=200, ge=50, le=1000)
+
+
+@app.post("/evolve")
+def evolve_start(body: EvolveRequest, user: dict = Depends(get_current_user)):
+    missing = [s for s in body.symbols if not available_years(s)]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Keine Kursdaten für {', '.join(missing)}")
+    return start_evolve(user["sub"], sorted(set(body.symbols)), body.cost_factor,
+                        body.generations, body.pop_size).public()
+
+
+@app.get("/evolve/latest")
+def evolve_latest(user: dict = Depends(get_current_user)):
+    job = latest_evolve_job(user["sub"])
+    return job.public() if job else None
+
+
+@app.get("/evolve/{job_id}")
+def evolve_status(job_id: str, user: dict = Depends(get_current_user)):
+    try:
+        return get_evolve_job(job_id, user["sub"]).public()
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 class SignalCheckRequest(BaseModel):

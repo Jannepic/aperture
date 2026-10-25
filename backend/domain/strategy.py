@@ -35,6 +35,31 @@ class SweepModule(BaseModel):
     breakeven_at_r: float | None = Field(default=None, gt=0)
 
 
+class BounceModule(BaseModel):
+    """Mean Reversion: Kurs nähert sich der Spanngrenze im Einstiegsfenster, ohne auszubrechen →
+    Trade zur Gegenseite. `zone_pips`: wie nah am Rand der Close sein muss."""
+
+    type: Literal["bounce"] = "bounce"
+    zone_pips: float = Field(gt=0)
+    stop_buffer_pips: float = Field(ge=0)
+    max_stop_pips: float = Field(gt=0)
+    target_r: float = Field(gt=0)
+    breakeven_at_r: float | None = Field(default=None, gt=0)
+
+
+class PullbackModule(BaseModel):
+    """Trendfortsetzung: Kurs bricht aus (Close jenseits Rand + `breakout_pips`), zieht sich dann
+    zur Spanngrenze zurück (Close innerhalb `pullback_pips` des Rands) → Einstieg in Ausbruchrichtung."""
+
+    type: Literal["pullback"] = "pullback"
+    breakout_pips: float = Field(gt=0)
+    pullback_pips: float = Field(gt=0)
+    stop: Literal["range_middle", "range_opposite"]
+    max_stop_pips: float = Field(gt=0)
+    target_r: float = Field(gt=0)
+    breakeven_at_r: float | None = Field(default=None, gt=0)
+
+
 def _module_type(value) -> str:
     """Welcher Baustein? Fehlt "type" (ältere Strategien, LLM), ist es der Ausbruch."""
     if isinstance(value, dict):
@@ -43,7 +68,10 @@ def _module_type(value) -> str:
 
 
 Module = Annotated[
-    Annotated[BreakoutModule, Tag("breakout")] | Annotated[SweepModule, Tag("sweep")],
+    Annotated[BreakoutModule, Tag("breakout")]
+    | Annotated[SweepModule, Tag("sweep")]
+    | Annotated[BounceModule, Tag("bounce")]
+    | Annotated[PullbackModule, Tag("pullback")],
     Discriminator(_module_type),
 ]
 

@@ -85,7 +85,7 @@ SWEEP_GRID = {
     "range": GRID["range"],
 }
 
-KIND_LABEL = {"breakout": "A1 Ausbruch", "sweep": "A2 Sweep-Umkehr"}
+KIND_LABEL = {"breakout": "A1 Ausbruch", "sweep": "A2 Sweep-Umkehr", "bounce": "Abpraller", "pullback": "Rücksetzer"}
 
 # Für Nicht-Devisen: Spanne als Anteil der Ø Tagesspanne (Indizes haben sich im Preis vervielfacht –
 # feste Punkte würden 2011 und 2024 ganz andere Tage auswählen)
