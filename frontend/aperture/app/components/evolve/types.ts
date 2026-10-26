@@ -13,6 +13,7 @@ export type EvolveCandidate = {
   dev: Summary;
   val: Summary | null;
   verdict: Verdict;
+  spec: Record<string, unknown>;
 };
 
 export type GenHistory = {

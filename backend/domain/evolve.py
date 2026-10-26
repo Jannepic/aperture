@@ -24,7 +24,7 @@ import numpy as np
 from domain.fastbacktest import DayGrid, Params, simulate, summarize
 from domain.features import PERIODS
 from domain.instruments import cost_in_pips, instrument
-from domain.search import KIND_LABEL, PRESETS, grid_setup, period_mask, verdict
+from domain.search import KIND_LABEL, PRESETS, grid_setup, module_of, period_mask, verdict
 from domain.strategy import FeatureFilter, FilterFeature
 
 DEV = next((s, e) for s, e, n in PERIODS if n == "dev")
@@ -402,6 +402,19 @@ def evolve(
             "dev": dev,
             "val": val,
             "verdict": verdict(val),
+            "spec": {
+                "name": f"{kind_l} {preset.label} ({g.symbol})",
+                "risk": {"risk_per_trade_pct": 0.5, "daily_stop_pct": 1.5, "max_drawdown_pause_pct": 6, "max_trades_per_session": 1},
+                "sessions": [{
+                    "name": preset.label, "symbol": g.symbol, "timezone": "Europe/Berlin",
+                    "range_start": preset.range_start, "range_end": preset.range_end,
+                    "min_range_pips": g.params.min_range_pips, "max_range_pips": g.params.max_range_pips,
+                    "entry_start": preset.entry_start, "entry_end": preset.entry_end, "flat_at": preset.flat_at,
+                    "module": module_of(g.params),
+                    "filters": [f.model_dump() for f in g.params.filters],
+                }],
+                "unsupported": [],
+            },
         })
 
     candidates.sort(key=lambda c: (order[c["verdict"]], -(c["dev"].get("t_stat") or 0)))

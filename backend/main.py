@@ -14,6 +14,7 @@ from services.db import get_db
 from services.patterns import pattern_report
 from services.search import get_job, latest_job, run_holdout, start_search
 from services.evolve import get_evolve_job, latest_evolve_job, start_evolve
+from services import system as system_service
 from services.signal_import import detect_mapping, parse_trades, read_table
 from domain.signal_check import check_provider
 from services.live import live_view
@@ -236,6 +237,40 @@ def evolve_status(job_id: str, user: dict = Depends(get_current_user)):
         return get_evolve_job(job_id, user["sub"]).public()
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+## ── System: aktive Strategie ──────────────────────────────
+
+
+class ActivateRequest(BaseModel):
+    strategy_id: str
+    account_size: float = Field(default=100_000, gt=0)
+
+
+@app.get("/system/status")
+def system_status(user: dict = Depends(get_current_user)):
+    return system_service.get_active(user["access_token"])
+
+
+@app.post("/system/activate")
+def system_activate(body: ActivateRequest, user: dict = Depends(get_current_user)):
+    try:
+        return system_service.activate(user["access_token"], body.strategy_id, body.account_size)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/system/reset")
+def system_reset(user: dict = Depends(get_current_user)):
+    result = system_service.reset(user["access_token"])
+    if result is None:
+        raise HTTPException(status_code=404, detail="Keine aktive Strategie vorhanden")
+    return result
+
+
+@app.get("/system/archive")
+def system_archive(user: dict = Depends(get_current_user)):
+    return system_service.get_archive(user["access_token"])
 
 
 class SignalCheckRequest(BaseModel):

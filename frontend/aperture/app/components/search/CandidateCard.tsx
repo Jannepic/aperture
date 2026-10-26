@@ -70,7 +70,9 @@ export default function CandidateCard({
   periods,
   onHoldout,
   onSave,
+  onAdopt,
   saved,
+  adopted,
   busy,
 }: {
   c: Candidate;
@@ -79,8 +81,10 @@ export default function CandidateCard({
   periods: { dev: string; val: string; holdout: string };
   onHoldout: () => void;
   onSave: () => void;
+  onAdopt?: () => void;
   saved?: boolean;
-  busy?: "holdout" | "save" | null;
+  adopted?: boolean;
+  busy?: "holdout" | "save" | "adopt" | null;
 }) {
   const v = VERDICT[c.verdict];
   return (
@@ -148,19 +152,35 @@ export default function CandidateCard({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3 text-xs">
-        {saved ? (
+        {adopted ? (
           <>
-            <span className="text-emerald-300">✓ Als Strategie gespeichert</span>
+            <span className="text-emerald-300">✓ Aktive Strategie</span>
+            <Link href="/" className="text-fuchsia-200 underline hover:text-white">Zum Dashboard →</Link>
+          </>
+        ) : saved ? (
+          <>
+            <span className="text-emerald-300">✓ Gespeichert</span>
             <Link href="/backtests" className="text-fuchsia-200 underline hover:text-white">Im Backtest prüfen →</Link>
           </>
         ) : (
-          <button
-            onClick={onSave}
-            disabled={busy != null}
-            className="rounded-lg bg-white/10 px-3 py-1.5 text-white/85 ring-1 ring-white/15 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
-          >
-            {busy === "save" ? "Speichert …" : "Als Strategie speichern"}
-          </button>
+          <>
+            <button
+              onClick={onSave}
+              disabled={busy != null}
+              className="rounded-lg bg-white/10 px-3 py-1.5 text-white/85 ring-1 ring-white/15 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
+            >
+              {busy === "save" ? "Speichert …" : "Speichern"}
+            </button>
+            {onAdopt && (
+              <button
+                onClick={onAdopt}
+                disabled={busy != null}
+                className="rounded-lg bg-white px-3 py-1.5 font-medium text-zinc-900 transition hover:-translate-y-0.5 hover:shadow-[0_8px_24px_-6px_rgba(232,121,249,0.6)] disabled:opacity-50"
+              >
+                {busy === "adopt" ? "Wird aktiviert …" : "Übernehmen & aktivieren"}
+              </button>
+            )}
+          </>
         )}
         <span className="text-white/40">
           Max. Rückgang {c.dev.max_dd_r.toLocaleString("de-DE")} R · Profit-Faktor {c.dev.profit_factor?.toLocaleString("de-DE") ?? "–"}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { useActiveStrategy } from "@/lib/useActiveStrategy";
 import type { PatternBucket, PatternReport, PeriodStat, Verdict } from "@/app/components/patterns/types";
 import {
   describeFilter,
@@ -102,27 +103,25 @@ function Cell({ b }: { b: PatternBucket }) {
 }
 
 export default function PatternWorkbench() {
+  const active = useActiveStrategy();
   const [strategies, setStrategies] = useState<StoredStrategy[] | null>(null);
   const [strategyId, setStrategyId] = useState("");
   const [session, setSession] = useState("");
   const [report, setReport] = useState<PatternReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Record<string, string>>({}); // Fund → Name der gespeicherten Variante
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch("/strategies")
-      .then((res) => (res.ok ? res.json() : []))
-      .catch(() => [])
-      .then((s: StoredStrategy[]) => {
-        setStrategies(s);
-        if (s[0]) {
-          setStrategyId(s[0].id);
-          setSession(s[0].spec.sessions[0]?.name ?? "");
-        }
-      });
-  }, []);
+    if (active.status !== "ok") return;
+    const s = active.data.strategies;
+    const spec = s.spec as StoredStrategy["spec"];
+    const stored: StoredStrategy = { id: s.id, name: s.name, spec, created_at: s.created_at, source_text: null };
+    setStrategies([stored]);
+    setStrategyId(s.id);
+    setSession(spec.sessions[0]?.name ?? "");
+  }, [active.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const strategy = strategies?.find((s) => s.id === strategyId);
 
@@ -192,25 +191,18 @@ export default function PatternWorkbench() {
           2010–2019, geprüft auf 2020–2022 – die Jahre ab 2023 bleiben für den finalen Test gesperrt.
         </p>
 
-        {strategies?.length === 0 ? (
+        {active.status === "loading" ? (
+          <p className="mt-4 text-sm text-white/40">Lade aktive Strategie …</p>
+        ) : active.status === "none" ? (
           <p className="mt-4 text-sm text-white/70">
-            <Link href="/strategies" className="underline">Lege zuerst eine Strategie an →</Link>
+            Keine aktive Strategie. <Link href="/" className="underline">Zum Dashboard →</Link>
           </p>
         ) : (
           <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <label className="text-xs text-white/60">
-              Strategie
-              <select
-                className={`${input} mt-1`}
-                value={strategyId}
-                onChange={(e) => {
-                  setStrategyId(e.target.value);
-                  setSession(strategies?.find((s) => s.id === e.target.value)?.spec.sessions[0]?.name ?? "");
-                }}
-              >
-                {strategies?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </label>
+            <div className="text-xs text-white/60">
+              Aktive Strategie
+              <p className="mt-1 text-sm font-medium text-white">{active.data.strategies.name}</p>
+            </div>
             <label className="text-xs text-white/60">
               Sitzung
               <select className={`${input} mt-1`} value={session} onChange={(e) => setSession(e.target.value)}>

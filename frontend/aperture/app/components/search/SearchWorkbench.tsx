@@ -65,8 +65,9 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
   const [cost, setCost] = useState(1); // Faktor auf die Standardkosten je Markt
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Candidate | null>(null);
-  const [busy, setBusy] = useState<{ id: string; what: "holdout" | "save" } | null>(null);
+  const [busy, setBusy] = useState<{ id: string; what: "holdout" | "save" | "adopt" } | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [adopted, setAdopted] = useState<Record<string, boolean>>({});
 
   // Märkte mit Kursdaten vom Backend (neue Märkte = HistData-Ordner + Zeile in domain/instruments.py)
   useEffect(() => {
@@ -148,6 +149,34 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
       setSaved((s) => ({ ...s, [c.id]: true }));
     } catch (e) {
       setError(e instanceof Error ? `Speichern fehlgeschlagen: ${e.message}` : "Speichern fehlgeschlagen");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function adopt(c: Candidate) {
+    setBusy({ id: c.id, what: "adopt" });
+    try {
+      const res = await apiFetch("/strategies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spec: c.spec,
+          source_text: `Automatisch gefunden mit der Strategie-Suche am ${new Date().toLocaleDateString("de-DE")}: ${c.timing.label} (${c.symbol}) – ${c.description}`,
+        }),
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      const strategy = await res.json();
+      const act = await apiFetch("/system/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ strategy_id: strategy.id }),
+      });
+      if (!act.ok) throw new Error(await readError(act));
+      setSaved((s) => ({ ...s, [c.id]: true }));
+      setAdopted((a) => ({ ...a, [c.id]: true }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Übernehmen fehlgeschlagen");
     } finally {
       setBusy(null);
     }
@@ -340,7 +369,9 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
                 periods={result.periods}
                 onHoldout={() => setConfirm(c)}
                 onSave={() => save(c)}
+                onAdopt={() => adopt(c)}
                 saved={saved[c.id]}
+                adopted={adopted[c.id]}
                 busy={busy?.id === c.id ? busy.what : null}
               />
             ))}

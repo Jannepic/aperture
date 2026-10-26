@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { useActiveStrategy } from "@/lib/useActiveStrategy";
 import BasisCard from "@/app/components/backtests/BasisCard";
 import EquityChart from "@/app/components/backtests/EquityChart";
 import InsightsCard from "@/app/components/backtests/InsightsCard";
@@ -54,34 +55,34 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
 }
 
 export default function BacktestWorkbench() {
+  const active = useActiveStrategy();
   const [strategies, setStrategies] = useState<StoredStrategy[]>([]);
   const [runs, setRuns] = useState<BacktestRun[]>([]);
   const [strategyId, setStrategyId] = useState("");
   const [fromYear, setFromYear] = useState(2016);
   const [toYear, setToYear] = useState(2025);
   const [balance, setBalance] = useState(100_000);
-  const [costPips, setCostPips] = useState<number | null>(null); // null = Standardkosten je Markt
+  const [costPips, setCostPips] = useState<number | null>(null);
   const [challenge, setChallenge] = useState<ChallengePreset | "">("ftmo_2step");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<BacktestRun | null>(null);
   const [curve, setCurve] = useState<"usd" | "r">("usd");
 
-  // Strategien und frühere Läufe beim Öffnen laden
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([getJson<StoredStrategy[]>("/strategies"), getJson<BacktestRun[]>("/backtests")]).then(([s, b]) => {
-      if (cancelled) return;
-      if (s) {
-        setStrategies(s);
-        if (s[0]) setStrategyId(s[0].id);
-      }
+    if (active.status !== "ok") return;
+    const s = active.data.strategies;
+    setStrategies([{ id: s.id, name: s.name, spec: s.spec as StrategySpec, created_at: s.created_at, source_text: null }]);
+    setStrategyId(s.id);
+    setBalance(active.data.account_size);
+  }, [active.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!strategyId) return;
+    getJson<BacktestRun[]>(`/backtests?strategy_id=${strategyId}`).then((b) => {
       if (b) setRuns(b);
     });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [strategyId]);
 
   async function startBacktest() {
     setRunning(true);
@@ -127,30 +128,28 @@ export default function BacktestWorkbench() {
     <div>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Backtest</h1>
       <p className="mt-2 max-w-2xl text-white/60">
-        Teste eine gespeicherte Strategie auf historischen Kursdaten – mit deinen Risiko-Limits und optional gegen die
+        Teste deine aktive Strategie auf historischen Kursdaten – mit deinen Risiko-Limits und optional gegen die
         Regeln einer Prop-Firm-Challenge.
       </p>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_300px]">
+      {active.status === "loading" && <p className="mt-10 text-white/40">Lade aktive Strategie …</p>}
+      {active.status === "none" && (
+        <div className={`mt-10 ${card}`}>
+          <p className="text-white/70">Keine aktive Strategie.</p>
+          <p className="mt-1 text-sm text-white/50">Aktiviere zuerst eine Strategie im Dashboard.</p>
+          <Link href="/" className="mt-4 inline-block rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-zinc-900 transition hover:-translate-y-0.5 hover:shadow-[0_14px_40px_-8px_rgba(232,121,249,0.7)]">
+            Zum Dashboard →
+          </Link>
+        </div>
+      )}
+      {active.status === "ok" && <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_300px]">
         <div className="space-y-6">
           {/* Einstellungen */}
           <section className="rounded-2xl border border-fuchsia-300/20 bg-gradient-to-br from-fuchsia-500/15 to-violet-600/10 p-6 backdrop-blur-xl">
-            {strategies.length === 0 ? (
-              <p className="text-sm text-white/70">
-                Noch keine Strategie gespeichert.{" "}
-                <Link href="/strategies" className="underline hover:text-white">Zuerst eine Strategie anlegen →</Link>
-              </p>
-            ) : (
-              <>
+            <p className="mb-4 text-sm text-white/70">
+              Aktive Strategie: <span className="font-medium text-white">{active.data.strategies.name}</span>
+            </p>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <label className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-3">
-                    <span className="text-xs font-medium text-white/70">Strategie</span>
-                    <select className={input} value={strategyId} onChange={(e) => setStrategyId(e.target.value)}>
-                      {strategies.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                  </label>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-white/70">Von</span>
                     <select className={input} value={fromYear} onChange={(e) => setFromYear(Number(e.target.value))}>
@@ -199,8 +198,6 @@ export default function BacktestWorkbench() {
                     </span>
                   )}
                 </div>
-              </>
-            )}
           </section>
 
           {error && (
@@ -241,7 +238,7 @@ export default function BacktestWorkbench() {
             ))}
           </ul>
         </aside>
-      </div>
+      </div>}
     </div>
   );
 }

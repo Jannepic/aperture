@@ -28,3 +28,32 @@ alter table public.backtest_runs enable row level security;
 create policy "own runs: select" on public.backtest_runs for select using ((select auth.uid()) = user_id);
 create policy "own runs: insert" on public.backtest_runs for insert with check ((select auth.uid()) = user_id);
 create policy "own runs: delete" on public.backtest_runs for delete using ((select auth.uid()) = user_id);
+
+-- Aktive Strategie: pro User genau eine (oder keine). Alles im System baut darauf auf.
+create table public.active_strategy (
+  user_id       uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  strategy_id   uuid not null references public.strategies(id) on delete cascade,
+  activated_at  timestamptz not null default now(),
+  account_size  numeric not null default 100000,
+  state         jsonb not null default '{}'::jsonb
+);
+alter table public.active_strategy enable row level security;
+create policy "own active: select" on public.active_strategy for select using ((select auth.uid()) = user_id);
+create policy "own active: insert" on public.active_strategy for insert with check ((select auth.uid()) = user_id);
+create policy "own active: update" on public.active_strategy for update using ((select auth.uid()) = user_id);
+create policy "own active: delete" on public.active_strategy for delete using ((select auth.uid()) = user_id);
+
+-- Archiv: jeder frühere Lauf mit Zusammenfassung. Entsteht beim Strategiewechsel.
+create table public.strategy_archive (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  strategy_id     uuid not null references public.strategies(id) on delete cascade,
+  activated_at    timestamptz not null,
+  deactivated_at  timestamptz not null default now(),
+  account_size    numeric not null,
+  final_state     jsonb not null default '{}'::jsonb,
+  summary         jsonb not null default '{}'::jsonb
+);
+alter table public.strategy_archive enable row level security;
+create policy "own archive: select" on public.strategy_archive for select using ((select auth.uid()) = user_id);
+create policy "own archive: insert" on public.strategy_archive for insert with check ((select auth.uid()) = user_id);

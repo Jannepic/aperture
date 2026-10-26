@@ -3,7 +3,65 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 26.10.2026
+
+### – Schritt 6: Strategie-Erstellen und -Übernehmen im ganzen System
+- `app/components/dashboard/Dashboard.tsx` – OnboardingView komplett umgebaut:
+  1. „Neue Strategie erstellen"-Karte → Textarea → „Mit KI analysieren" (ruft `/strategies/parse`)
+  2. Erkannte Strategie anzeigen (Sessions, unsupported) → „Speichern & aktivieren" (ruft `/strategies` + `/system/activate`)
+  3. Bestehende Strategien weiter als Karten mit „Aktivieren"-Button
+  4. Drei Schritte (choose → create → parsed) statt nur Strategie-Liste
+- `app/components/search/CandidateCard.tsx` – neuer „Übernehmen & aktivieren"-Button neben „Speichern":
+  Props `onAdopt`, `adopted`, `busy` erweitert um `"adopt"`-Zustand
+- `app/components/search/SearchWorkbench.tsx` – `adopt()`-Funktion: speichert Candidate als Strategie
+  UND aktiviert sie sofort, State `adopted` für UI-Feedback
+- `app/components/evolve/EvolveWorkbench.tsx` – interne CandidateCard → `EvolveCandidateCard` mit
+  „Übernehmen & aktivieren"-Button. `adoptCandidate()` speichert + aktiviert in einem Schritt.
+- `app/components/evolve/types.ts` – `EvolveCandidate` um `spec: Record<string, unknown>` erweitert
+- `backend/domain/evolve.py` – `spec`-Feld zu Evolve-Candidates hinzugefügt (gleiche Struktur wie
+  Search-Candidates: StrategySpec-JSON mit Name, Risk, Sessions, Module). Import von `module_of`.
+
 ## 25.10.2026
+
+### – Schritt 3: Neues Dashboard mit aktiver Strategie
+- `app/components/dashboard/Dashboard.tsx` – neu: Dashboard-Component mit zwei Zuständen:
+  1. Aktive Strategie → Überblick (Name, Kontogröße, Sitzungen, Märkte), Quick-Links, Deaktivieren-Button
+  2. Keine Strategie → Onboarding (Strategie aus Liste aktivieren oder neue anlegen)
+  Plus: Archiv-Sektion (aufklappbar, zeigt frühere Strategien)
+- `app/page.tsx` – umgebaut: alte Stats-Kacheln + LivePanel + Strategie-Link raus, neue Dashboard-Component rein.
+  LoginTransition und AppShell bleiben.
+
+### – Schritt 5: Tabs kontextgebunden (aktive Strategie)
+- `lib/useActiveStrategy.ts` – neu: Hook, der `GET /system/status` aufruft und drei Zustände liefert
+  (loading, none, ok+data). Wird von Backtest und Muster-Explorer genutzt.
+- `app/components/backtests/BacktestWorkbench.tsx` – Strategie-Dropdown entfernt, stattdessen
+  aktive Strategie automatisch geladen. Kontogröße aus active_strategy übernommen.
+  Ohne aktive Strategie → Hinweis + Link zum Dashboard.
+- `app/components/patterns/PatternWorkbench.tsx` – gleicher Umbau: Strategie-Dropdown → aktive
+  Strategie aus Hook. Sitzungs-Auswahl bleibt (weil eine Strategie mehrere Sitzungen haben kann).
+- Search + Evolution nicht geändert (suchen eigenständig, brauchen keine aktive Strategie als Input).
+
+### – Bugfix: Dashboard + Backend robuster
+- `app/components/dashboard/Dashboard.tsx` – Fehlerbehandlung: activate() zeigt jetzt Fehlermeldungen,
+  loadStatus() fängt nicht-OK-Responses ab, Strategien-Laden mit Fehler-Fallback
+- `backend/services/system.py` – `maybe_single()` durch `.execute()` + `data[0] if data else None` ersetzt
+  (in get_active, activate, reset). maybe_single() kann bei manchen Supabase-Versionen crashen.
+- `PLAN.md` – Ideenliste: trader.dev MCP-Server als mögliche Ergänzung notiert
+
+### – Schritt 1+2: Aktive Strategie als Kern (PLAN.md)
+- `PLAN.md` – neu: Umbauplan „Aperture als zusammenhängendes System" (10 Schritte)
+- `CLAUDE.md` – Verweis auf PLAN.md hinzugefügt
+- `supabase/schema.sql` – neu: `active_strategy` (pro User eine aktive Strategie, PK user_id,
+  FK strategy_id, account_size, state jsonb) + `strategy_archive` (archivierte Läufe beim
+  Strategiewechsel: activated_at, deactivated_at, final_state, summary); RLS für beide
+- `backend/services/system.py` – neu: `get_active` (aktive Strategie + Join auf strategies),
+  `activate` (alte archivieren → neue setzen), `reset` (archivieren ohne Nachfolger),
+  `get_archive` (Liste mit Strategy-Name/Spec), `update_state` (laufenden Zustand aktualisieren)
+- `backend/main.py` – 4 neue Endpoints: `GET /system/status`, `POST /system/activate`,
+  `POST /system/reset`, `GET /system/archive`
+- `frontend/aperture/app/evolve/page.tsx` – Auth-Check + AppShell wie alle anderen Seiten
+- `frontend/aperture/app/components/evolve/EvolveWorkbench.tsx` – Design an restliches Projekt
+  angepasst (card-Klasse, weißer Button, Tile, gleiches Farbschema)
 
 ### – „KI baut eigene Strategien": Neue Module + Genetischer Algorithmus + Frontend-Tab „Evolution"
 - `backend/domain/strategy.py` – neu: `BounceModule` (Mean Reversion an Spanngrenze, zone_pips, stop_buffer_pips),

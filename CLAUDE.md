@@ -122,6 +122,15 @@ Phase 2: Regime-Filter live (News/Kalender automatisch), A2/B1/B2-Bausteine, Vor
 FTMO Free Trial, Auswertung der LLM-Entscheidungen, Order-Anbindung (cTrader/MT5),
 Self-Hosting auf altem PC (Cloudflare Tunnel), Mehrsprachigkeit (`next-intl`).
 
+### Umbauplan → zusammenhängendes System
+
+Detaillierter Plan in **[`PLAN.md`](PLAN.md)** (25.10.2026).
+
+Kernidee: Eine aktive Strategie pro User, alles baut darauf auf (Backtest, Evolution,
+Regime-Filter, Live-Ansicht). Strategiewechsel archiviert den alten Zustand. Täglicher
+Scheduler analysiert Charts und trifft Regime-Entscheidungen. Server-Neustart holt
+verpasste Tage nach.
+
 ## Zusammenarbeit: Claude programmiert, Janne versteht und entscheidet
 
 Seit 22.10.2026 (Capstone bestanden) darf Claude **in allen Projektteilen programmieren** – Kern (🧠),
