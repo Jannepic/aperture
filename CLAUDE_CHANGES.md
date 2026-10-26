@@ -5,6 +5,11 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 26.10.2026
 
+### – Praxis-Zahlen: €/Monat + % p.a. statt Gesamtrendite
+- `app/components/search/CandidateCard.tsx` – `simReturn()` rechnet jetzt Jahresanzahl aus dem
+  Perioden-Label, zeigt €/Monat (Hauptzahl), % p.a. und % gesamt. Prop-Trader-Perspektive.
+- `app/components/evolve/EvolveWorkbench.tsx` – gleiche Umstellung auf €/Monat + % p.a.
+
 ### – Bugfix: Übernehmen-Button + Praxis-Zahlen (% Gewinn)
 - `app/components/search/CandidateCard.tsx` – Aktivieren-Button bleibt auch nach Speichern sichtbar
   (vorher verschwand er). Neue Sektion „Simulierter Gewinn": zeigt % und € bei 100k Konto, 0,5 % Risiko/Trade.

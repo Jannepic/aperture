@@ -9,10 +9,23 @@ const fmtT = (v: number | null) => (v == null ? "–" : v.toFixed(2).replace("."
 const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",").replace("-", "−")} %`;
 const fmtEur = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v).toLocaleString("de-DE")} €`;
 
-function simReturn(s: Summary, riskPct = 0.5): { pct: number; eur: number } {
+function yearsFromLabel(label: string): number {
+  const m = label.match(/(\d{4})[–-](\d{2,4})/);
+  if (!m) return 1;
+  const start = Number(m[1]);
+  const end = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+  return Math.max(1, end - start + 1);
+}
+
+type SimResult = { totalPct: number; pctPa: number; eurMonth: number; years: number };
+
+function simReturn(s: Summary, periodLabel: string, account = 100_000, riskPct = 0.5): SimResult {
   const totalR = s.avg_r * s.n;
-  const pct = totalR * riskPct;
-  return { pct, eur: pct * 1000 };
+  const totalPct = totalR * riskPct;
+  const totalEur = totalPct / 100 * account;
+  const years = yearsFromLabel(periodLabel);
+  const months = years * 12;
+  return { totalPct, pctPa: totalPct / years, eurMonth: totalEur / months, years };
 }
 
 const VERDICT: Record<Verdict, { label: string; className: string; hint: string }> = {
@@ -162,18 +175,21 @@ export default function CandidateCard({
       {/* Simulierter Gewinn */}
       <div className="mt-4 grid gap-2 sm:grid-cols-3 border-t border-white/10 pt-3">
         {[
-          { label: `Suche ${periods.dev}`, s: c.dev },
-          ...(c.val ? [{ label: `Prüfung ${periods.val}`, s: c.val }] : []),
-          ...(holdout ? [{ label: `Endtest ${periods.holdout}`, s: holdout }] : []),
-        ].map(({ label, s }) => {
-          const sim = simReturn(s);
+          { label: `Suche ${periods.dev}`, period: periods.dev, s: c.dev },
+          ...(c.val ? [{ label: `Prüfung ${periods.val}`, period: periods.val, s: c.val }] : []),
+          ...(holdout ? [{ label: `Endtest ${periods.holdout}`, period: periods.holdout, s: holdout }] : []),
+        ].map(({ label, period, s }) => {
+          const sim = simReturn(s, period);
           return (
             <div key={label} className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/10">
               <p className="text-[10px] text-white/50">{label} · 100k Konto</p>
-              <p className={`text-sm font-semibold tabular-nums ${sim.pct > 0 ? "text-emerald-300" : "text-red-300"}`}>
-                {fmtPct(sim.pct)} ({fmtEur(sim.eur)})
+              <p className={`text-lg font-bold tabular-nums ${sim.eurMonth > 0 ? "text-emerald-300" : "text-red-300"}`}>
+                {fmtEur(sim.eurMonth)} / Monat
               </p>
-              <p className="text-[10px] text-white/40">{s.n} Trades · bei 0,5 % Risiko/Trade</p>
+              <p className={`text-xs tabular-nums ${sim.pctPa > 0 ? "text-emerald-200/70" : "text-red-200/70"}`}>
+                {fmtPct(sim.pctPa)} p.a. · {fmtPct(sim.totalPct)} gesamt ({sim.years} J.)
+              </p>
+              <p className="text-[10px] text-white/40">{s.n} Trades · 0,5 % Risiko/Trade</p>
             </div>
           );
         })}
