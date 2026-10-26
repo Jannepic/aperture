@@ -6,6 +6,14 @@ import { describeFilter } from "@/app/components/strategies/types";
 
 const fmtR = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(3).replace(".", ",").replace("-", "−")} R`;
 const fmtT = (v: number | null) => (v == null ? "–" : v.toFixed(2).replace(".", ",").replace("-", "−"));
+const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",").replace("-", "−")} %`;
+const fmtEur = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v).toLocaleString("de-DE")} €`;
+
+function simReturn(s: Summary, riskPct = 0.5): { pct: number; eur: number } {
+  const totalR = s.avg_r * s.n;
+  const pct = totalR * riskPct;
+  return { pct, eur: pct * 1000 };
+}
 
 const VERDICT: Record<Verdict, { label: string; className: string; hint: string }> = {
   hält: { label: "✓ hält auf 2020–22", className: "bg-emerald-400/20 text-emerald-200 ring-emerald-300/40", hint: "Auf den Prüfjahren weiter positiv (t ≥ 1)" },
@@ -151,33 +159,52 @@ export default function CandidateCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3 text-xs">
+      {/* Simulierter Gewinn */}
+      <div className="mt-4 grid gap-2 sm:grid-cols-3 border-t border-white/10 pt-3">
+        {[
+          { label: `Suche ${periods.dev}`, s: c.dev },
+          ...(c.val ? [{ label: `Prüfung ${periods.val}`, s: c.val }] : []),
+          ...(holdout ? [{ label: `Endtest ${periods.holdout}`, s: holdout }] : []),
+        ].map(({ label, s }) => {
+          const sim = simReturn(s);
+          return (
+            <div key={label} className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/10">
+              <p className="text-[10px] text-white/50">{label} · 100k Konto</p>
+              <p className={`text-sm font-semibold tabular-nums ${sim.pct > 0 ? "text-emerald-300" : "text-red-300"}`}>
+                {fmtPct(sim.pct)} ({fmtEur(sim.eur)})
+              </p>
+              <p className="text-[10px] text-white/40">{s.n} Trades · bei 0,5 % Risiko/Trade</p>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Aktionen */}
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
         {adopted ? (
           <>
             <span className="text-emerald-300">✓ Aktive Strategie</span>
             <Link href="/" className="text-fuchsia-200 underline hover:text-white">Zum Dashboard →</Link>
           </>
-        ) : saved ? (
-          <>
-            <span className="text-emerald-300">✓ Gespeichert</span>
-            <Link href="/backtests" className="text-fuchsia-200 underline hover:text-white">Im Backtest prüfen →</Link>
-          </>
         ) : (
           <>
-            <button
-              onClick={onSave}
-              disabled={busy != null}
-              className="rounded-lg bg-white/10 px-3 py-1.5 text-white/85 ring-1 ring-white/15 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
-            >
-              {busy === "save" ? "Speichert …" : "Speichern"}
-            </button>
+            {!saved && (
+              <button
+                onClick={onSave}
+                disabled={busy != null}
+                className="rounded-lg bg-white/10 px-3 py-1.5 text-white/85 ring-1 ring-white/15 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
+              >
+                {busy === "save" ? "Speichert …" : "Speichern"}
+              </button>
+            )}
+            {saved && <span className="text-emerald-300">✓ Gespeichert</span>}
             {onAdopt && (
               <button
                 onClick={onAdopt}
                 disabled={busy != null}
                 className="rounded-lg bg-white px-3 py-1.5 font-medium text-zinc-900 transition hover:-translate-y-0.5 hover:shadow-[0_8px_24px_-6px_rgba(232,121,249,0.6)] disabled:opacity-50"
               >
-                {busy === "adopt" ? "Wird aktiviert …" : "Übernehmen & aktivieren"}
+                {busy === "adopt" ? "Wird aktiviert …" : saved ? "Aktivieren" : "Übernehmen & aktivieren"}
               </button>
             )}
           </>

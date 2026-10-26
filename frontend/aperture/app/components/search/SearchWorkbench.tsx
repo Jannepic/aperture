@@ -66,7 +66,7 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Candidate | null>(null);
   const [busy, setBusy] = useState<{ id: string; what: "holdout" | "save" | "adopt" } | null>(null);
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [adopted, setAdopted] = useState<Record<string, boolean>>({});
 
   // Märkte mit Kursdaten vom Backend (neue Märkte = HistData-Ordner + Zeile in domain/instruments.py)
@@ -146,7 +146,8 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
         }),
       });
       if (!res.ok) throw new Error(await readError(res));
-      setSaved((s) => ({ ...s, [c.id]: true }));
+      const strategy = await res.json();
+      setSaved((s) => ({ ...s, [c.id]: strategy.id }));
     } catch (e) {
       setError(e instanceof Error ? `Speichern fehlgeschlagen: ${e.message}` : "Speichern fehlgeschlagen");
     } finally {
@@ -157,23 +158,27 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
   async function adopt(c: Candidate) {
     setBusy({ id: c.id, what: "adopt" });
     try {
-      const res = await apiFetch("/strategies", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          spec: c.spec,
-          source_text: `Automatisch gefunden mit der Strategie-Suche am ${new Date().toLocaleDateString("de-DE")}: ${c.timing.label} (${c.symbol}) – ${c.description}`,
-        }),
-      });
-      if (!res.ok) throw new Error(await readError(res));
-      const strategy = await res.json();
+      let strategyId = saved[c.id];
+      if (!strategyId) {
+        const res = await apiFetch("/strategies", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            spec: c.spec,
+            source_text: `Automatisch gefunden mit der Strategie-Suche am ${new Date().toLocaleDateString("de-DE")}: ${c.timing.label} (${c.symbol}) – ${c.description}`,
+          }),
+        });
+        if (!res.ok) throw new Error(await readError(res));
+        const strategy = await res.json();
+        strategyId = strategy.id;
+        setSaved((s) => ({ ...s, [c.id]: strategyId! }));
+      }
       const act = await apiFetch("/system/activate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ strategy_id: strategy.id }),
+        body: JSON.stringify({ strategy_id: strategyId }),
       });
       if (!act.ok) throw new Error(await readError(act));
-      setSaved((s) => ({ ...s, [c.id]: true }));
       setAdopted((a) => ({ ...a, [c.id]: true }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Übernehmen fehlgeschlagen");
@@ -370,7 +375,7 @@ export default function SearchWorkbench({ initialJob = null }: { initialJob?: Se
                 onHoldout={() => setConfirm(c)}
                 onSave={() => save(c)}
                 onAdopt={() => adopt(c)}
-                saved={saved[c.id]}
+                saved={!!saved[c.id]}
                 adopted={adopted[c.id]}
                 busy={busy?.id === c.id ? busy.what : null}
               />

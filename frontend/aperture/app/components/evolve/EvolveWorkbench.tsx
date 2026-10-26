@@ -14,6 +14,14 @@ const input =
 
 const fmtR = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(3).replace(".", ",").replace("-", "−")} R`;
 const fmtT = (v: number | null) => (v == null ? "–" : v.toFixed(2).replace(".", ",").replace("-", "−"));
+const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",").replace("-", "−")} %`;
+const fmtEur = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v).toLocaleString("de-DE")} €`;
+
+function simReturn(s: Summary, riskPct = 0.5): { pct: number; eur: number } {
+  const totalR = s.avg_r * s.n;
+  const pct = totalR * riskPct;
+  return { pct, eur: pct * 1000 };
+}
 
 const VERDICT: Record<Verdict, { label: string; className: string; hint: string }> = {
   hält: { label: "✓ hält auf 2020–22", className: "bg-emerald-400/20 text-emerald-200 ring-emerald-300/40", hint: "Auf den Prüfjahren weiter positiv (t ≥ 1)" },
@@ -144,7 +152,26 @@ function EvolveCandidateCard({
         <Period title="Prüfung 2020–2022" s={c.val} tone="bg-sky-400/[0.07] ring-sky-300/20" />
       </div>
 
-      <div className="mt-4">
+      {/* Simulierter Gewinn */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {[
+          { label: "Suche 2010–2019", s: c.dev },
+          ...(c.val ? [{ label: "Prüfung 2020–2022", s: c.val }] : []),
+        ].map(({ label, s }) => {
+          const sim = simReturn(s);
+          return (
+            <div key={label} className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/10">
+              <p className="text-[10px] text-white/50">{label} · 100k Konto</p>
+              <p className={`text-sm font-semibold tabular-nums ${sim.pct > 0 ? "text-emerald-300" : "text-red-300"}`}>
+                {fmtPct(sim.pct)} ({fmtEur(sim.eur)})
+              </p>
+              <p className="text-[10px] text-white/40">{s.n} Trades · bei 0,5 % Risiko/Trade</p>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3">
         <YearBars c={c} />
         <div className="mt-1 flex justify-between text-[10px] text-white/40">
           <span>2010</span><span>Summe R je Jahr</span><span>2022</span>
