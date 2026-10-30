@@ -25,7 +25,7 @@ function yearsFromLabel(label: string): number {
   return Math.max(1, end - start + 1);
 }
 
-type SimResult = { totalPct: number; pctPa: number; eurMonth: number; years: number };
+type SimResult = { totalPct: number; pctPa: number; pctMonth: number; eurMonth: number; years: number };
 
 function simReturn(s: Summary, periodLabel: string, account = 100_000, riskPct = 0.5): SimResult {
   const totalR = s.avg_r * s.n;
@@ -33,7 +33,7 @@ function simReturn(s: Summary, periodLabel: string, account = 100_000, riskPct =
   const totalEur = totalPct / 100 * account;
   const years = yearsFromLabel(periodLabel);
   const months = years * 12;
-  return { totalPct, pctPa: totalPct / years, eurMonth: totalEur / months, years };
+  return { totalPct, pctPa: totalPct / years, pctMonth: totalPct / months, eurMonth: totalEur / months, years };
 }
 
 const VERDICT: Record<Verdict, { label: string; className: string; hint: string }> = {
@@ -175,13 +175,13 @@ function EvolveCandidateCard({
           return (
             <div key={label} className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/10">
               <p className="text-[10px] text-white/50">{label} · 100k Konto</p>
-              <p className={`text-lg font-bold tabular-nums ${sim.eurMonth > 0 ? "text-emerald-300" : "text-red-300"}`}>
-                {fmtEur(sim.eurMonth)} / Monat
+              <p className={`text-lg font-bold tabular-nums ${sim.pctMonth > 0 ? "text-emerald-300" : "text-red-300"}`}>
+                {fmtPct(sim.pctMonth)} / Monat
               </p>
-              <p className={`text-xs tabular-nums ${sim.pctPa > 0 ? "text-emerald-200/70" : "text-red-200/70"}`}>
-                {fmtPct(sim.pctPa)} p.a. · {fmtPct(sim.totalPct)} gesamt ({sim.years} J.)
+              <p className={`text-xs tabular-nums ${sim.eurMonth > 0 ? "text-emerald-200/70" : "text-red-200/70"}`}>
+                {fmtEur(sim.eurMonth)} / Monat · {fmtPct(sim.pctPa)} p.a.
               </p>
-              <p className="text-[10px] text-white/40">{s.n} Trades · 0,5 % Risiko/Trade</p>
+              <p className="text-[10px] text-white/40">{s.n} Trades · Win-Rate {Math.round(s.win_rate * 100)} % · 0,5 % Risiko/Trade</p>
             </div>
           );
         })}

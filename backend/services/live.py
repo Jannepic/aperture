@@ -8,6 +8,7 @@ from domain.backtest import entry_and_stop, manage_trade
 from domain.features import day_features, filter_reason
 from domain.instruments import INSTRUMENTS, instrument
 from domain.ranges import PIP_SIZE, daily_ranges
+from domain.risk import pip_value_usd
 from domain.signals import evaluate_days
 from domain.strategy import SessionRule, StrategySpec
 
@@ -70,6 +71,7 @@ def _at(day, t, tz) -> str:
 def session_view(
     candles_utc: pd.DataFrame, session: SessionRule, now: pd.Timestamp | None = None,
     features: pd.DataFrame | None = None,
+    account: float = 100_000, risk_pct: float = 0.5,
 ) -> dict:
     """`features` = `day_features(...)`; nur nötig, wenn die Sitzung Filter hat."""
     tz = session.timezone
@@ -166,6 +168,11 @@ def session_view(
     last_close = float(today.close.iloc[-1])
     r_now = sign * ((last_close if still_open else exit_.price) - entry.price) / risk
 
+    risk_usd = account * risk_pct / 100
+    pv = pip_value_usd(session.symbol, entry.price)
+    lots = risk_usd / (stop_pips * pv)
+    pnl_usd = round(float(r_now) * risk_usd, 2)
+
     view["trade"] = {
         "direction": entry.direction, "entry_time": entry.time.isoformat(), "entry_price": entry.price,
         "stop": stop, "target": target, "stop_pips": stop_pips,
@@ -173,6 +180,15 @@ def session_view(
         "exit_price": None if still_open else exit_.price,
         "exit_reason": None if still_open else exit_.reason,
         "r": round(float(r_now), 2),
+    }
+    view["position"] = {
+        "account": account,
+        "risk_pct": risk_pct,
+        "risk_usd": round(risk_usd, 2),
+        "lots": round(lots, 2),
+        "pip_value_usd": round(pv, 2),
+        "pnl_usd": pnl_usd,
+        "pnl_pct": round(pnl_usd / account * 100, 3),
     }
     label = "Long" if entry.direction == "long" else "Short"
     if still_open:
@@ -219,7 +235,7 @@ def candles_json(candles_utc: pd.DataFrame) -> list[dict]:
     ]
 
 
-def live_view(spec: StrategySpec, symbol: str | None = None) -> dict:
+def live_view(spec: StrategySpec, symbol: str | None = None, account: float = 100_000, risk_pct: float = 0.5) -> dict:
     symbol = symbol or spec.sessions[0].symbol
     if symbol not in SYMBOLS:
         raise ValueError(f"Markt {symbol} wird nicht unterstützt")
@@ -243,7 +259,7 @@ def live_view(spec: StrategySpec, symbol: str | None = None) -> dict:
     sessions = []
     for session in mine:
         try:
-            sessions.append(session_view(m5, session, features=features.get(session.name)))
+            sessions.append(session_view(m5, session, features=features.get(session.name), account=account, risk_pct=risk_pct))
         except Exception as e:  
             sessions.append({"session": session.name, "symbol": symbol, "status": "error", "status_text": str(e)})
 

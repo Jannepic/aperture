@@ -3,6 +3,36 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 30.10.2026
+
+### – „Heute handeln"-Tab mit Position-Rechner
+- `app/heute/page.tsx` – neue Route `/heute` (Server Component mit Auth-Check)
+- `app/components/today/TodayWorkbench.tsx` – Hauptkomponente: zeigt pro Session den Live-Status
+  (Spanne, Trigger-Levels, Trade-Richtung, Entry/Stop/Target als konkrete Kurse), dazu Position-Rechner
+  (Lotgröße, Risiko in $, PnL). Konto + Risiko-% einstellbar. Auto-Refresh alle 60 s.
+- `app/components/NavTabs.tsx` – „Heute"-Tab in die Navigation eingefügt (nach Dashboard).
+- `backend/services/live.py` – `session_view` um `account`/`risk_pct` Parameter erweitert.
+  Neues `position`-Objekt in der Antwort: Lotgröße, Risiko in $, Pip-Wert, PnL. Nutzt `pip_value_usd`
+  aus `domain/risk.py`.
+- `backend/main.py` – `/live/{id}` akzeptiert jetzt `account` und `risk_pct` als Query-Parameter.
+
+## 29.10.2026
+
+### – % pro Monat + Win-Rate als Hauptzahlen
+- `app/components/search/CandidateCard.tsx` – `simReturn()` liefert jetzt `pctMonth` (% pro Monat).
+  Hauptzahl in der Gewinn-Sektion ist jetzt **% / Monat** statt € / Monat. Win-Rate pro Periode sichtbar.
+- `app/components/evolve/EvolveWorkbench.tsx` – gleiche Umstellung: % / Monat als Hauptzahl, Win-Rate sichtbar.
+
+## 28.10.2026
+
+### – Suche: Bounce + Pullback Bausteine hinzugefügt
+- `backend/domain/search.py` – `BOUNCE_GRID` und `PULLBACK_GRID` (Zeile 90–106): Parameter-Raster
+  für die zwei fehlenden Modul-Typen (zone_pips, stop_buffer_pips bzw. breakout_pips, pullback_pips,
+  stop-Modus). `base_params` default von 2 auf 4 Bausteine erweitert (breakout, sweep, bounce,
+  pullback) → 4.608 statt 1.152 Varianten. `module_of()` und `describe()` für bounce/pullback
+  waren bereits vorhanden. Typographische Unicode-Anführungszeichen (aus vorheriger Session) durch
+  ASCII ersetzt.
+
 ## 26.10.2026
 
 ### – Praxis-Zahlen: €/Monat + % p.a. statt Gesamtrendite

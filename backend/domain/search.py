@@ -87,19 +87,38 @@ SWEEP_GRID = {
 
 KIND_LABEL = {"breakout": "A1 Ausbruch", "sweep": "A2 Sweep-Umkehr", "bounce": "Abpraller", "pullback": "Rücksetzer"}
 
+BOUNCE_GRID = {
+    "zone_pips": [2, 5, 10, 15],
+    "stop_buffer_pips": [1, 3, 5],
+    "target_r": [1.0, 1.5, 2.0, 3.0],
+    "breakeven_at_r": [None, 1.0],
+    "max_stop_pips": [20, 35, 60],
+    "range": GRID["range"],
+}
+
+PULLBACK_GRID = {
+    "breakout_pips": [1, 3, 5, 8],
+    "pullback_pips": [2, 5, 10],
+    "stop": ["range_middle", "range_opposite"],
+    "target_r": [1.0, 1.5, 2.0, 3.0],
+    "breakeven_at_r": [None, 1.0],
+    "max_stop_pips": [20, 35, 60],
+    "range": GRID["range"],
+}
+
 # Für Nicht-Devisen: Spanne als Anteil der Ø Tagesspanne (Indizes haben sich im Preis vervielfacht –
 # feste Punkte würden 2011 und 2024 ganz andere Tage auswählen)
 RANGE_REL = [(0.05, 0.25), (0.1, 0.4), (0.15, 0.6), (0.3, 1.2)]
-OPEN_MIN, OPEN_MAX = 0.1, 1_000_000  # „keine feste Grenze“ in Einheiten, wenn relativ gefiltert wird
+OPEN_MIN, OPEN_MAX = 0.1, 1_000_000  # "keine feste Grenze" in Einheiten, wenn relativ gefiltert wird
 
 
 def _nice(x: float) -> float:
     return float(f"{x:.3g}")
 
 
-def base_params(kinds: tuple[str, ...] = ("breakout", "sweep"), scale: float = 1.0, relative: bool = False) -> list[Params]:
+def base_params(kinds: tuple[str, ...] = ("breakout", "sweep", "bounce", "pullback"), scale: float = 1.0, relative: bool = False) -> list[Params]:
     """Parameter-Raster. `scale` passt Pip-Werte an die Größe des Marktes an (Devisen: 1),
-    `relative` ersetzt die Spannen-Grenzen in Einheiten durch einen Filter „Spanne relativ zur Tagesspanne“."""
+    `relative` ersetzt die Spannen-Grenzen in Einheiten durch einen Filter "Spanne relativ zur Tagesspanne"."""
     def rng(lo_hi_abs, i):
         if not relative:
             return lo_hi_abs[0], lo_hi_abs[1], ()
@@ -107,8 +126,6 @@ def base_params(kinds: tuple[str, ...] = ("breakout", "sweep"), scale: float = 1
         return OPEN_MIN, OPEN_MAX, (FeatureFilter(feature="feat_range_rel", mode="only", min=lo, max=hi),)
 
     s = lambda v: _nice(v * scale)  # noqa: E731
-    # Relativ: keine feste Stop-Grenze (die Spanne – relativ zur Tagesspanne – begrenzt den Stop schon);
-    # eine feste Grenze in Punkten würde bei Märkten, deren Preis sich vervielfacht hat, später fast alles blockieren
     max_stops = [OPEN_MAX / scale] if relative else GRID["max_stop_pips"]
     out = []
     if "breakout" in kinds:
@@ -121,6 +138,16 @@ def base_params(kinds: tuple[str, ...] = ("breakout", "sweep"), scale: float = 1
         for sw, sb, tr, be, ms, i in itertools.product(*values, range(len(GRID["range"]))):
             lo, hi, f = rng(GRID["range"][i], i)
             out.append(Params(0, "sweep_extreme", s(ms), tr, be, lo, hi, f, "sweep", s(sw), s(sb)))
+    if "bounce" in kinds:
+        values = [BOUNCE_GRID["zone_pips"], BOUNCE_GRID["stop_buffer_pips"], BOUNCE_GRID["target_r"], BOUNCE_GRID["breakeven_at_r"], max_stops]
+        for zp, sb, tr, be, ms, i in itertools.product(*values, range(len(BOUNCE_GRID["range"]))):
+            lo, hi, f = rng(BOUNCE_GRID["range"][i], i)
+            out.append(Params(0, "bounce_edge", s(ms), tr, be, lo, hi, f, "bounce", zone_pips=s(zp), stop_buffer_pips=s(sb)))
+    if "pullback" in kinds:
+        values = [PULLBACK_GRID["breakout_pips"], PULLBACK_GRID["pullback_pips"], PULLBACK_GRID["stop"], PULLBACK_GRID["target_r"], PULLBACK_GRID["breakeven_at_r"], max_stops]
+        for bp, pp, stop, tr, be, ms, i in itertools.product(*values, range(len(PULLBACK_GRID["range"]))):
+            lo, hi, f = rng(PULLBACK_GRID["range"][i], i)
+            out.append(Params(0, stop, s(ms), tr, be, lo, hi, f, "pullback", breakout_pips=s(bp), pullback_pips=s(pp)))
     return out
 
 
@@ -200,11 +227,18 @@ def describe(t: Tested) -> str:
     else:
         span = f"Spanne {p.min_range_pips:g}–{p.max_range_pips:g} {unit}"
     rest = f"Ziel {p.target_r:g} R{be} · {span}"
+    cap = "" if p.max_stop_pips >= OPEN_MAX else f" (max. {p.max_stop_pips:g})"
     if p.kind == "sweep":
         return (f"Sweep ≥ {p.sweep_pips:g} {unit} über Hoch/unter Tief, Schluss zurück in der Spanne → Gegenrichtung · "
-                f"Stop {p.stop_buffer_pips:g} {unit} hinter dem Extrem{'' if p.max_stop_pips >= OPEN_MAX else f' (max. {p.max_stop_pips:g})'} · {rest}")
+                f"Stop {p.stop_buffer_pips:g} {unit} hinter dem Extrem{cap} · {rest}")
+    if p.kind == "bounce":
+        return (f"Abpraller: Close ≤ {p.zone_pips:g} {unit} vom Rand, kein Ausbruch → Einstieg in Gegenrichtung · "
+                f"Stop {p.stop_buffer_pips:g} {unit} hinter dem Rand{cap} · {rest}")
+    if p.kind == "pullback":
+        stop = "Mitte" if p.stop == "range_middle" else "Gegenseite"
+        return (f"Rücksetzer: Ausbruch ≥ {p.breakout_pips:g} {unit}, dann Close ≤ {p.pullback_pips:g} {unit} vom Rand → Einstieg in Ausbruchrichtung · "
+                f"Stop {stop}{cap} · {rest}")
     stop = "Mitte" if p.stop == "range_middle" else "Gegenseite"
-    cap = "" if p.max_stop_pips >= OPEN_MAX else f" (max. {p.max_stop_pips:g})"
     return f"Ausbruch {p.buffer_pips:g} {unit} Puffer · Stop {stop}{cap} · {rest}"
 
 
@@ -215,11 +249,15 @@ def extra_filters(t: Tested) -> list[FeatureFilter]:
 
 
 def module_of(p: Params) -> dict:
+    base = {"max_stop_pips": p.max_stop_pips, "target_r": p.target_r, "breakeven_at_r": p.breakeven_at_r}
     if p.kind == "sweep":
-        return {"type": "sweep", "sweep_pips": p.sweep_pips, "stop_buffer_pips": p.stop_buffer_pips,
-                "max_stop_pips": p.max_stop_pips, "target_r": p.target_r, "breakeven_at_r": p.breakeven_at_r}
-    return {"type": "breakout", "buffer_pips": p.buffer_pips, "stop": p.stop, "max_stop_pips": p.max_stop_pips,
-            "target_r": p.target_r, "breakeven_at_r": p.breakeven_at_r}
+        return {"type": "sweep", "sweep_pips": p.sweep_pips, "stop_buffer_pips": p.stop_buffer_pips, **base}
+    if p.kind == "bounce":
+        return {"type": "bounce", "zone_pips": p.zone_pips, "stop_buffer_pips": p.stop_buffer_pips, **base}
+    if p.kind == "pullback":
+        return {"type": "pullback", "breakout_pips": p.breakout_pips, "pullback_pips": p.pullback_pips,
+                "stop": p.stop, **base}
+    return {"type": "breakout", "buffer_pips": p.buffer_pips, "stop": p.stop, **base}
 
 
 def to_spec(t: Tested, name: str) -> dict:

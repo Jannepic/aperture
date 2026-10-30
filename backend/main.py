@@ -110,13 +110,13 @@ def get_backtest(run_id: str, user: dict = Depends(get_current_user)):
 
 
 @app.get("/live/{strategy_id}")
-def live(strategy_id: str, symbol: str | None = None, user: dict = Depends(get_current_user)):
+def live(strategy_id: str, symbol: str | None = None, account: float = 100_000, risk_pct: float = 0.5, user: dict = Depends(get_current_user)):
     db = get_db(user["access_token"])
     rows = db.table("strategies").select("spec").eq("id", strategy_id).execute().data
     if not rows:
         raise HTTPException(status_code=404, detail="Strategie nicht gefunden")
     try:
-        return live_view(StrategySpec.model_validate(rows[0]["spec"]), symbol)
+        return live_view(StrategySpec.model_validate(rows[0]["spec"]), symbol, account=account, risk_pct=risk_pct)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
