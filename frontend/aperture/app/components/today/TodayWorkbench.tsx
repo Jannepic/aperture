@@ -4,6 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useActiveStrategy } from "@/lib/useActiveStrategy";
 import Link from "next/link";
+import LiveChart, {
+  DEFAULT_LAYERS,
+  type LiveCandle,
+  type LiveSession,
+  type MarketOpen,
+  type DaySignal,
+  type Layers,
+  type ChartRange,
+  type ChartTimeframe,
+} from "@/app/components/live/LiveChart";
 
 type Position = {
   account: number;
@@ -40,11 +50,17 @@ type SessionData = {
   position: Position | null;
 };
 
+type Instrument = { symbol: string; label: string; pip: number; unit: string; digits: number; source: string };
+
 type LiveData = {
   generated_at: string;
   symbol: string;
   sessions: SessionData[];
-  instrument: { label: string; digits: number; unit: string };
+  instrument: Instrument;
+  timezone: string;
+  candles: LiveCandle[];
+  opens: MarketOpen[];
+  signals: DaySignal[];
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -190,6 +206,9 @@ export default function TodayWorkbench() {
   const [account, setAccount] = useState(100_000);
   const [riskPct, setRiskPct] = useState(0.5);
   const [lastUpdate, setLastUpdate] = useState<string | null>(null);
+  const [chartRange, setChartRange] = useState<ChartRange>("session");
+  const [chartTf, setChartTf] = useState<ChartTimeframe>(1);
+  const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
 
   const load = useCallback(async () => {
     if (active.status !== "ok") return;
@@ -286,6 +305,51 @@ export default function TodayWorkbench() {
       {data?.sessions.map((s) => (
         <SessionCard key={s.session} s={s} digits={data.instrument.digits} />
       ))}
+
+      {/* Live-Chart */}
+      {data && data.candles.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/50">Chart</p>
+            <div className="flex gap-1 rounded-lg bg-white/5 p-0.5">
+              {(["session", "1d", "3d", "all"] as ChartRange[]).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setChartRange(r)}
+                  className={`rounded-md px-2 py-0.5 text-xs transition ${chartRange === r ? "bg-white/15 text-white" : "text-white/50 hover:text-white"}`}
+                >
+                  {r === "session" ? "Sitzung" : r === "all" ? "Alle" : r}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1 rounded-lg bg-white/5 p-0.5">
+              {([1, 5, 15, 60] as ChartTimeframe[]).map((tf) => (
+                <button
+                  key={tf}
+                  onClick={() => setChartTf(tf)}
+                  className={`rounded-md px-2 py-0.5 text-xs transition ${chartTf === tf ? "bg-white/15 text-white" : "text-white/50 hover:text-white"}`}
+                >
+                  {tf < 60 ? `${tf}m` : "1h"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-x-auto rounded-2xl bg-white/[0.02] ring-1 ring-white/10">
+            <LiveChart
+              candles={data.candles}
+              sessions={data.sessions as LiveSession[]}
+              symbol={data.symbol}
+              timezone={data.timezone}
+              range={chartRange}
+              timeframe={chartTf}
+              layers={layers}
+              opens={data.opens}
+              signals={data.signals}
+              instrument={data.instrument}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Disclaimer */}
       <p className="text-[10px] text-white/30">

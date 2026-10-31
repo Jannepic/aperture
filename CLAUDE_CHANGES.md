@@ -5,6 +5,11 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 30.10.2026
 
+### – Live-Chart im Heute-Tab
+- `app/components/today/TodayWorkbench.tsx` – LiveChart-Komponente eingebaut. Zeigt Candlestick-Chart
+  mit Strategie-Overlays (Spanne, Trigger, Trade-Zonen) direkt unter den Session-Cards. Zeitraum
+  (Sitzung/1d/3d/Alle) und Timeframe (1m/5m/15m/1h) wählbar. Daten kommen vom gleichen `/live`-Endpoint.
+
 ### – „Heute handeln"-Tab mit Position-Rechner
 - `app/heute/page.tsx` – neue Route `/heute` (Server Component mit Auth-Check)
 - `app/components/today/TodayWorkbench.tsx` – Hauptkomponente: zeigt pro Session den Live-Status
