@@ -11,6 +11,7 @@ from domain.ranges import PIP_SIZE, daily_ranges
 from domain.risk import pip_value_usd
 from domain.signals import evaluate_days
 from domain.strategy import SessionRule, StrategySpec
+from domain.zones import detect_all_zones
 
 SYMBOLS = list(INSTRUMENTS)  # alle hinterlegten Märkte (Live braucht keine HistData-Dateien)
 CACHE_SECONDS = 60
@@ -263,18 +264,23 @@ def live_view(spec: StrategySpec, symbol: str | None = None, account: float = 10
         except Exception as e:  
             sessions.append({"session": session.name, "symbol": symbol, "status": "error", "status_text": str(e)})
 
+    pip = PIP_SIZE.get(symbol, 0.0001)
+    tz = spec.sessions[0].timezone if mine else "Europe/Berlin"
+    zones = detect_all_zones(m1, pip_size=pip, timezone=tz)
+
     return {
         "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "source": "Yahoo Finance (yfinance)",
         "symbol": symbol,
         "symbols": SYMBOLS,
         "instrument": instrument_json(symbol),
-        "timezone": spec.sessions[0].timezone,
-        "base_minutes": 1, 
+        "timezone": tz,
+        "base_minutes": 1,
         "candles": candles_json(m1),
         "opens": session_opens(m1),
         "signals": signals,
         "sessions": sessions,
+        "zones": zones,
     }
 
 

@@ -3,6 +3,24 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 08.11.2026
+
+### – Zonen-Erkennung: Order Blocks, FVGs, Key Levels
+- `backend/domain/zones.py` – NEU. Reines Python (domain/), erkennt drei Zonen-Typen:
+  - **Order Blocks**: letzte Gegenkerze vor einem starken impulsiven Move (min. 2x Kerzengröße).
+    Bullish OB = bearische Kerze vor starkem Anstieg, Bearish OB = umgekehrt. Erkennt ob mitigiert.
+  - **Fair Value Gaps (FVGs)**: 3-Kerzen-Muster wo Kerze 1 und 3 sich nicht überlappen (Preis-Lücke).
+  - **Key Levels**: Vortag Hoch/Tief + Vorwoche Hoch/Tief.
+- `backend/services/live.py` – Import `detect_all_zones`, Aufruf in `live_view()`.
+  Neues `zones`-Objekt in der API-Antwort mit `order_blocks`, `fvgs`, `key_levels`.
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Neue Typen (`ZoneOrderBlock`, `ZoneFVG`,
+  `ZoneKeyLevel`, `ChartZones`), neue Layer-Keys (`orderBlocks`, `fvgs`, `keyLevels`), neues
+  `chartZones`-Prop. Rendert OBs als Rechtecke (blau=bullish, rot=bearish, gestrichelt=mitigiert),
+  FVGs als halbtransparente Bereiche (cyan=bullish, orange=bearish), Key Levels als horizontale Linien
+  (gelb=Tages-, lila=Wochen-Levels).
+- `frontend/aperture/app/components/today/TodayWorkbench.tsx` – `ChartZones`-Typ importiert,
+  `zones`-Feld im LiveData-Typ, `chartZones={data.zones}` an LiveChart weitergegeben.
+
 ## 30.10.2026
 
 ### – Live-Chart im Heute-Tab

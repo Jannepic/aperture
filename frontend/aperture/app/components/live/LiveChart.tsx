@@ -49,14 +49,29 @@ export type DaySignal = {
 
 const OUTCOME_COLOR = { win: "#34d399", loss: "#f87171", flat: "#a1a1aa" } as const;
 
+export type ZoneOrderBlock = {
+  time: string; high: number; low: number; direction: "bullish" | "bearish";
+  strength: number; mitigated: boolean;
+};
+export type ZoneFVG = {
+  time: string; high: number; low: number; direction: "bullish" | "bearish"; filled: boolean;
+};
+export type ZoneKeyLevel = { label: string; price: number; kind: string };
+export type ChartZones = {
+  order_blocks: ZoneOrderBlock[];
+  fvgs: ZoneFVG[];
+  key_levels: ZoneKeyLevel[];
+};
+
 export type LayerKey =
   | "range" | "triggers" | "entryWindow" | "flat" | "trade" | "price" | "crosshair" | "prevDay" | "opens"
-  | "zones" | "skipped" | "preview";
+  | "zones" | "skipped" | "preview" | "orderBlocks" | "fvgs" | "keyLevels";
 export type Layers = Record<LayerKey, boolean>;
 export const DEFAULT_LAYERS: Layers = {
   range: true, triggers: true, entryWindow: true, flat: true, trade: true,
   price: true, crosshair: true, prevDay: false, opens: false,
   zones: true, skipped: true, preview: true,
+  orderBlocks: true, fvgs: true, keyLevels: true,
 };
 export const OPEN_COLORS: Record<string, string> = { Tokio: "#f472b6", London: "#60a5fa", "New York": "#fb923c" };
 
@@ -125,6 +140,7 @@ export default function LiveChart({
   signals = [],
   modules = {},
   instrument,
+  chartZones,
 }: {
   candles: LiveCandle[];
   sessions: LiveSession[];
@@ -137,6 +153,7 @@ export default function LiveChart({
   signals?: DaySignal[];
   modules?: Record<string, StrategyModule>; // Regeln je Sitzung (für die Was-wäre-wenn-Vorschau)
   instrument?: { pip: number; digits: number; unit?: string }; // vom Backend: Größe einer Einheit + Nachkommastellen
+  chartZones?: ChartZones;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -309,6 +326,8 @@ export default function LiveChart({
     }),
     ...(layers.zones ? signals.filter(zoneVisible).flatMap((sig) => [sig.stop, sig.target]) : []),
     ...previews.filter((pv) => !pv.tooWide).flatMap((pv) => [pv.stop, pv.target]),
+    ...(layers.keyLevels && chartZones ? chartZones.key_levels.map((kl) => kl.price) : []),
+    ...(layers.orderBlocks && chartZones ? chartZones.order_blocks.flatMap((ob) => [ob.high, ob.low]) : []),
   ].filter((v): v is number => v != null);
   let min = Math.min(...levels);
   let max = Math.max(...levels);
@@ -581,6 +600,53 @@ export default function LiveChart({
             </g>
           );
         })}
+
+      {/* Order Blocks */}
+      {layers.orderBlocks && chartZones?.order_blocks.map((ob, i) => {
+        const obIdx = idx(ob.time);
+        if (obIdx == null) return null;
+        const w = Math.max(step * 2, (n - 1 - obIdx) * step);
+        const color = ob.direction === "bullish" ? "#3b82f6" : "#ef4444";
+        return (
+          <g key={`ob-${i}`}>
+            <rect x={x(obIdx) - step / 2} width={w} y={y(ob.high)} height={Math.abs(y(ob.low) - y(ob.high))}
+              fill={color} fillOpacity={ob.mitigated ? 0.06 : 0.15} stroke={color} strokeOpacity={ob.mitigated ? 0.2 : 0.5}
+              strokeDasharray={ob.mitigated ? "3 3" : undefined} rx="2" />
+            {!ob.mitigated && (
+              <text x={x(obIdx) + 4} y={y(ob.high) - 4} fontSize="9" fill={color} fillOpacity="0.8">
+                OB {ob.direction === "bullish" ? "▲" : "▼"}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Fair Value Gaps */}
+      {layers.fvgs && chartZones?.fvgs.map((fvg, i) => {
+        const fvgIdx = idx(fvg.time);
+        if (fvgIdx == null) return null;
+        const w = Math.max(step * 2, (n - 1 - fvgIdx) * step);
+        const color = fvg.direction === "bullish" ? "#22d3ee" : "#f97316";
+        return (
+          <g key={`fvg-${i}`}>
+            <rect x={x(fvgIdx) - step / 2} width={w} y={y(fvg.high)} height={Math.abs(y(fvg.low) - y(fvg.high))}
+              fill={color} fillOpacity={fvg.filled ? 0.04 : 0.12} stroke={color} strokeOpacity={fvg.filled ? 0.15 : 0.4}
+              strokeDasharray={fvg.filled ? "2 2" : undefined} rx="1" />
+            {!fvg.filled && (
+              <text x={x(fvgIdx) + 4} y={y(fvg.high) - 3} fontSize="8.5" fill={color} fillOpacity="0.75">
+                FVG
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Key Levels */}
+      {layers.keyLevels && chartZones?.key_levels.map((kl, i) => {
+        const color = kl.kind.startsWith("daily") ? "#fbbf24" : "#a78bfa";
+        const dash = kl.kind.startsWith("weekly") ? "6 4" : "4 3";
+        return level(`kl-${i}`, kl.price, 0, n - 1, color, kl.label, dash);
+      })}
 
       {/* Kerzen: alle Dochte + Körper als je ein Pfad pro Farbe (wenige DOM-Elemente → flüssiges Zoomen) */}
       {(() => {

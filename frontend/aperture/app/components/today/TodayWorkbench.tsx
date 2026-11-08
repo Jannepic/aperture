@@ -13,6 +13,7 @@ import LiveChart, {
   type Layers,
   type ChartRange,
   type ChartTimeframe,
+  type ChartZones,
 } from "@/app/components/live/LiveChart";
 
 type Position = {
@@ -61,6 +62,7 @@ type LiveData = {
   candles: LiveCandle[];
   opens: MarketOpen[];
   signals: DaySignal[];
+  zones: ChartZones;
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -346,6 +348,7 @@ export default function TodayWorkbench() {
               opens={data.opens}
               signals={data.signals}
               instrument={data.instrument}
+              chartZones={data.zones}
             />
           </div>
         </div>
