@@ -3,6 +3,16 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 09.11.2026
+
+### – Chart-Bug fix + Trendflow-Strategie-Dokument
+- `frontend/aperture/app/components/live/LiveChart.tsx` – Key Levels und Order Blocks aus der
+  Y-Achsen-Skalierung entfernt. Die Linien werden weiterhin gezeichnet, zwingen aber nicht mehr
+  die Achse auf → Kerzen sind wieder sichtbar wenn Levels weit vom Preis entfernt liegen.
+- `tradingview/trendflow-strategie.md` – NEU. Strategie-Dokument für die Trendflow GBPJPY
+  Strategie: Asia-Bias + Zone-Entry (OB/FVG) in der London-Killzone. Kann als Vorlage für den
+  LLM-Parser in Aperture dienen oder direkt als Referenz-Dokument.
+
 ## 08.11.2026
 
 ### – Alert-Skript: macOS Push-Benachrichtigungen für Trading-Signale

@@ -326,8 +326,6 @@ export default function LiveChart({
     }),
     ...(layers.zones ? signals.filter(zoneVisible).flatMap((sig) => [sig.stop, sig.target]) : []),
     ...previews.filter((pv) => !pv.tooWide).flatMap((pv) => [pv.stop, pv.target]),
-    ...(layers.keyLevels && chartZones ? chartZones.key_levels.map((kl) => kl.price) : []),
-    ...(layers.orderBlocks && chartZones ? chartZones.order_blocks.flatMap((ob) => [ob.high, ob.low]) : []),
   ].filter((v): v is number => v != null);
   let min = Math.min(...levels);
   let max = Math.max(...levels);
