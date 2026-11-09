@@ -7,7 +7,7 @@ Neuer Markt = neue Zeile hier + HistData-Dateien in backend/data/HistData/<SYMBO
 from dataclasses import dataclass
 from typing import Literal
 
-Symbol = Literal["GBPUSD", "USDJPY", "XAUUSD", "XAGUSD", "NSXUSD", "SPXUSD", "GRXEUR"]
+Symbol = Literal["GBPUSD", "GBPJPY", "USDJPY", "XAUUSD", "XAGUSD", "NSXUSD", "SPXUSD", "GRXEUR"]
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ US_INDEX = ("asia_london", "london_noon", "ny_open", "us_orb", "us_power")
 
 INSTRUMENTS: dict[str, Instrument] = {
     "GBPUSD": Instrument("GBPUSD", "GBP/USD", "fx", 0.0001, "Pips", 5, 1.0, "GBPUSD=X", 10.0, FX),
+    "GBPJPY": Instrument("GBPJPY", "GBP/JPY", "fx", 0.01, "Pips", 3, 1.5, "GBPJPY=X", None, FX),
     "USDJPY": Instrument("USDJPY", "USD/JPY", "fx", 0.01, "Pips", 3, 1.0, "USDJPY=X", None, FX),
     # Kosten in Basispunkten (1 bp = 0,01 % vom Kurs): Spread + etwas Schlupf eines typischen CFD-Brokers
     "XAUUSD": Instrument("XAUUSD", "Gold", "metal", 0.1, "× 10 Cent", 2, 3.0, "GC=F", 10.0, FX + ("us_orb",), cost_bp=1.0),

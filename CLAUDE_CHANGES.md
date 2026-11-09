@@ -5,6 +5,24 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 08.11.2026
 
+### – Alert-Skript: macOS Push-Benachrichtigungen für Trading-Signale
+- `backend/alert.py` – NEU. Standalone-Skript, läuft im Terminal, checkt alle 30s den Markt via
+  yfinance. Sendet native macOS-Benachrichtigungen bei: Spanne fertig, Ausbruch erkannt (mit
+  Entry/Stop/Target/Lots/Risiko), kein Trade. Konfigurierbar: Session (morgen/abend), Symbol,
+  Kontogröße, Risiko-%. Nutzt die bestehende domain/-Logik (ranges, backtest, risk).
+- `backend/domain/instruments.py` – GBPJPY hinzugefügt (Symbol-Literal + Instrument-Eintrag:
+  pip=0.01, digits=3, cost=1.5 Pips, Yahoo=GBPJPY=X).
+
+### – TradingView Pine Script: Trendflow-Indikator
+- `tradingview/trendflow.pine` – NEU. Pine Script v6 Indikator für TradingView mit:
+  - **Killzones**: Asia (00:00–08:00), London (08:00–12:00), New York (13:00–17:00) als farbiger
+    Hintergrund (Europe/Berlin Zeitzone).
+  - **Order Blocks**: erkennt bullish/bearish OBs live, Rechtecke auf dem Chart, mitigierte
+    optional ausblenden oder gestrichelt anzeigen. Einstellbar: Impulse-Ratio, max. Anzahl.
+  - **Fair Value Gaps**: 3-Kerzen-Lücken, Rechtecke, gefüllte optional ausblenden.
+  - **Key Levels**: Vortag + Vorwoche Hoch/Tief als horizontale Linien.
+  Alle Farben, Anzahl und Sichtbarkeit über TradingView-Einstellungen konfigurierbar.
+
 ### – Zonen-Erkennung: Order Blocks, FVGs, Key Levels
 - `backend/domain/zones.py` – NEU. Reines Python (domain/), erkennt drei Zonen-Typen:
   - **Order Blocks**: letzte Gegenkerze vor einem starken impulsiven Move (min. 2x Kerzengröße).

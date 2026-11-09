@@ -60,7 +60,7 @@ class BacktestResult(BaseModel):
             equity += x
             peak = max(peak, equity)
             max_dd = max(max_dd, peak - equity)
-
+            
         skip_reasons: dict[str, int] = {}
         for s in skipped:
             skip_reasons[s.reason] = skip_reasons.get(s.reason, 0) + 1
