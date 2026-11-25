@@ -54,6 +54,13 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
   );
 }
 
+interface InstrumentInfo {
+  symbol: string;
+  label: string;
+  available: boolean;
+  years: [number, number] | null;
+}
+
 export default function BacktestWorkbench() {
   const active = useActiveStrategy();
   const [strategies, setStrategies] = useState<StoredStrategy[]>([]);
@@ -68,6 +75,13 @@ export default function BacktestWorkbench() {
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<BacktestRun | null>(null);
   const [curve, setCurve] = useState<"usd" | "r">("usd");
+  const [missingData, setMissingData] = useState<InstrumentInfo[]>([]);
+
+  useEffect(() => {
+    getJson<InstrumentInfo[]>("/instruments").then((instruments) => {
+      if (instruments) setMissingData(instruments.filter((i) => !i.available));
+    });
+  }, []);
 
   useEffect(() => {
     if (active.status !== "ok") return;
@@ -131,6 +145,19 @@ export default function BacktestWorkbench() {
         Teste deine aktive Strategie auf historischen Kursdaten – mit deinen Risiko-Limits und optional gegen die
         Regeln einer Prop-Firm-Challenge.
       </p>
+
+      {missingData.length > 0 && (
+        <div className="mt-6 rounded-2xl border border-amber-300/20 bg-amber-500/10 px-5 py-4 text-sm text-amber-100">
+          <p className="font-medium">Kursdaten fehlen für: {missingData.map((i) => i.label).join(", ")}</p>
+          <p className="mt-1 text-amber-100/70">
+            Backtest für diese Märkte nicht verfügbar. Bitte M1-Daten von{" "}
+            <a href="https://www.histdata.com/download-free-forex-data/" target="_blank" rel="noreferrer" className="underline hover:text-white">
+              histdata.com
+            </a>{" "}
+            herunterladen und in <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs">backend/data/HistData/&lt;SYMBOL&gt;/</code> ablegen.
+          </p>
+        </div>
+      )}
 
       {active.status === "loading" && <p className="mt-10 text-white/40">Lade aktive Strategie …</p>}
       {active.status === "none" && (

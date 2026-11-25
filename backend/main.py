@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +8,7 @@ from domain.instruments import INSTRUMENTS, Symbol
 from domain.strategy import StrategySpec
 from services.market_data import available_years
 from services.auth import get_current_user
-from services.llm import parse_strategy
+from services.llm import parse_strategy, parse_trade_screenshot, parse_chart_screenshot
 from services.backtests import BacktestSettings, ensure_insights, run_full_backtest
 from services.db import get_db
 from services.patterns import pattern_report
@@ -294,3 +294,148 @@ def signal_check(body: SignalCheckRequest, user: dict = Depends(get_current_user
             "message": str(e), "columns": columns, "mapping": detect_mapping(columns) | (body.mapping or {}),
         })
     return {"report": report, "mapping": mapping, "columns": columns, "skipped": skipped}
+
+
+## ── Quote (Live-Preis für Prep-Rechner) ─────────────────
+
+
+@app.get("/quote/{symbol}")
+def quote(symbol: str, user: dict = Depends(get_current_user)):
+    """Aktueller Kurs + Pip-Wert in EUR für den Prep-Rechner."""
+    from domain.instruments import instrument as get_inst, INSTRUMENTS
+    from domain.risk import pip_value_usd
+    import yfinance as yf
+
+    if symbol not in INSTRUMENTS:
+        raise HTTPException(status_code=404, detail=f"Markt {symbol} nicht hinterlegt")
+
+    inst = get_inst(symbol)
+    try:
+        price = float(yf.Ticker(inst.yahoo).fast_info.last_price)
+    except Exception:
+        raise HTTPException(status_code=502, detail=f"Kein Live-Kurs für {symbol}")
+
+    pv_usd = pip_value_usd(symbol, price)
+
+    try:
+        eur_usd = float(yf.Ticker("EURUSD=X").fast_info.last_price)
+    except Exception:
+        eur_usd = 1.08
+
+    return {
+        "symbol": symbol,
+        "price": round(price, inst.digits),
+        "pip": inst.pip,
+        "pip_value_usd": round(pv_usd, 4),
+        "pip_value_eur": round(pv_usd / eur_usd, 4),
+        "spread_pips": inst.cost_pips,
+        "digits": inst.digits,
+    }
+
+
+## ── Prep: Chart-Screenshot parsen ────────────────────────
+
+
+class ChartParseRequest(BaseModel):
+    image: str
+    symbol: str = ""
+
+
+@app.post("/prep/parse-chart")
+def prep_parse_chart(req: ChartParseRequest, user: dict = Depends(get_current_user)):
+    """TradingView-Screenshot → Asia-Range + Bias."""
+    return parse_chart_screenshot(req.image, req.symbol)
+
+
+## ── Journal ──────────────────────────────────────────────
+
+
+class ScreenshotParseRequest(BaseModel):
+    image: str
+
+
+@app.post("/journal/parse-screenshot")
+def journal_parse_screenshot(body: ScreenshotParseRequest, user: dict = Depends(get_current_user)):
+    try:
+        return parse_trade_screenshot(body.image)
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"Screenshot konnte nicht gelesen werden: {e}")
+
+
+class JournalEntry(BaseModel):
+    traded_at: datetime
+    symbol: str
+    direction: str = Field(pattern=r"^(long|short)$")
+    lots: float = Field(gt=0)
+    entry_price: float
+    stop_price: float | None = None
+    target_price: float | None = None
+    exit_price: float | None = None
+    result_r: float | None = None
+    pnl: float | None = None
+    screenshot: str | None = None
+    notes: str | None = None
+    tags: list[str] = []
+
+
+@app.post("/journal")
+def create_journal_entry(body: JournalEntry, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    result = db.table("journal_entries").insert({
+        "traded_at": body.traded_at.isoformat(),
+        "symbol": body.symbol,
+        "direction": body.direction,
+        "lots": body.lots,
+        "entry_price": body.entry_price,
+        "stop_price": body.stop_price,
+        "target_price": body.target_price,
+        "exit_price": body.exit_price,
+        "result_r": body.result_r,
+        "pnl": body.pnl,
+        "screenshot": body.screenshot,
+        "notes": body.notes,
+        "tags": body.tags,
+    }).execute()
+    return result.data[0]
+
+
+@app.get("/journal")
+def list_journal_entries(user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    rows = db.table("journal_entries").select("*").order("traded_at", desc=True).execute().data
+    for row in rows:
+        if row.get("screenshot"):
+            row["has_screenshot"] = True
+    return rows
+
+
+@app.get("/journal/{entry_id}")
+def get_journal_entry(entry_id: str, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    rows = db.table("journal_entries").select("*").eq("id", entry_id).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
+    return rows[0]
+
+
+@app.delete("/journal/{entry_id}")
+def delete_journal_entry(entry_id: str, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    result = db.table("journal_entries").delete().eq("id", entry_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
+    return {"deleted": entry_id}
+
+
+@app.patch("/journal/{entry_id}")
+def update_journal_entry(entry_id: str, body: dict, user: dict = Depends(get_current_user)):
+    db = get_db(user["access_token"])
+    allowed = {"traded_at", "symbol", "direction", "lots", "entry_price", "stop_price",
+               "target_price", "exit_price", "result_r", "pnl", "screenshot", "notes", "tags"}
+    update = {k: v for k, v in body.items() if k in allowed}
+    if not update:
+        raise HTTPException(status_code=400, detail="Keine gültigen Felder")
+    result = db.table("journal_entries").update(update).eq("id", entry_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
+    return result.data[0]

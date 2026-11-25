@@ -3,7 +3,109 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 23.11.2026
+
+### – Trendflow-Indikator: Push-Alerts bei Zone-Berührung
+- `tradingview/trendflow.pine` – Alerts hinzugefügt für OBs, FVGs und Vortag Hoch/Tief.
+  Neues `touched`-Feld in OB- und FVG-Typen, feuert `alert()` nur beim ersten Berühren
+  einer Zone (nicht bei Mitigation/Durchbruch). Neue Einstellungs-Gruppe "Alerts" mit
+  Ein/Aus-Schaltern. `alert.freq_once_per_bar` verhindert Spam. User muss in TradingView
+  einmal "Add Alert → Trendflow → Any alert() function call" setzen, dann kommen Push-
+  Notifications auf die TradingView-App.
+
+### – Chart-Parser: Prompt verbessert (Bias + Preise zuverlässiger)
+- `backend/services/llm.py` – `parse_chart_screenshot()` Prompt komplett überarbeitet:
+  Bias darf NIEMALS null sein (immer long/short Einschätzung abgeben), Preise sollen
+  anhand der Y-Achse geschätzt werden statt null. `detail: "high"` für bessere Bildqualität.
+  Klare Anweisungen wo Asia-Session im Chart zu finden ist.
+
+## 19.11.2026
+
+### – Journal: Kalenderübersicht (wie FTMO MetriX)
+- `frontend/aperture/app/components/journal/JournalCalendar.tsx` – NEU: Monatskalender-
+  Komponente, gruppiert Journal-Einträge nach Datum, zeigt pro Tag P&L (grün/rot) und
+  Trade-Anzahl. Header mit Monatsstatistik (Gesamt-P&L + Handelstage), Navigation
+  (Monat vor/zurück, Heute-Button), aktueller Tag hervorgehoben. Rein Frontend, keine
+  neue API nötig – nutzt bestehende Einträge aus GET /journal.
+- `frontend/aperture/app/components/journal/JournalWorkbench.tsx` – Import + Kalender
+  zwischen Stats-Leiste und Trade-Liste eingefügt.
+
+## 18.11.2026
+
+### – Session Prep: Chart-Screenshot-Paste für Asia-Range + Bias (Steps 2+3)
+- `backend/services/llm.py` – NEU: `parse_chart_screenshot()` + `CHART_PARSER_TOOL` –
+  sendet TradingView-Screenshot an GPT-5 Mini Vision, extrahiert Asia-Hoch, Asia-Tief,
+  Asia-Open, Asia-Close und Bias (long/short). Tool-Call mit festem Schema.
+- `backend/main.py` – NEU: `POST /prep/parse-chart` Endpoint, nimmt `{image, symbol}`,
+  gibt erkannte Chart-Daten zurück. Import `parse_chart_screenshot` hinzugefügt.
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – NEU: `ChartPaste`-Komponente,
+  wird in Schritt 2 (Asia-Range ablesen) und Schritt 3 (Bias bestimmen) angezeigt.
+  TradingView-Screenshot per ⌘V → LLM liest Hoch/Tief/Bias → füllt Felder automatisch.
+  Manuell tippen bleibt möglich.
+
+## 12.11.2026
+
+### – Session Prep: Screenshot-Paste + Order-Bewertung
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – NEU im Einstiegs-Schritt:
+  MetaTrader-Screenshot per ⌘V einfügen → LLM liest Entry, Stop, Richtung, Lots, TP aus →
+  füllt die Felder automatisch → Rechner berechnet optimale Werte → blaue Vergleichsbox
+  zeigt Abweichungen ("Deine Order vs. Empfehlung": zu viele Lots, falscher TP usw.).
+  Funktioniert auch ohne Screenshot – manuelle Eingabe weiterhin möglich.
+
+### – Session Prep: Zwei Sessions + Auto-Rechner mit Live-Kursen
+- `backend/main.py` – NEU: `GET /quote/{symbol}` Endpoint. Holt aktuellen Kurs via yfinance,
+  berechnet Pip-Wert in EUR (über EURUSD-Kurs). Gibt price, pip_value_eur, spread_pips, digits zurück.
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Komplett umgebaut:
+  - Session-Auswahl: GBPJPY London Morning (09–11:30) + XAUUSD US Session (17–19 Uhr)
+  - Automatische Empfehlung basierend auf Uhrzeit
+  - **Auto-Rechner**: Bei Eingabe von Entry + Stop berechnet automatisch: Stop in Pips, Lots,
+    Take Profit, Risiko in EUR. Nutzt Live-Pip-Wert vom Backend (nicht hardcoded).
+  - Validierung: Stop-Richtung, Max-Pips, Risiko-Limit
+  - Grüne Zusammenfassungsbox mit exakten MetaTrader-Werten (Buy/Sell X Lots, SL, TP)
+  - Live-Kurs im Header neben dem Symbol
+  - Farbschema: Fuchsia für GBPJPY, Amber für Gold
+
+## 10.11.2026
+
+### – Session Prep: Morgen-Checkliste für Trendflow-Strategie
+- `frontend/aperture/app/prep/page.tsx` – NEU. Route /prep mit Auth-Check (wie andere Seiten).
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – NEU. Interaktive 10-Schritt-
+  Checkliste für die London-Morgensitzung (GBPJPY 09:00–11:30). Schritt für Schritt durch-
+  klickbar: Chart öffnen → Asia-Range ablesen (mit Auto-Berechnung der Range in Pips) →
+  Bias bestimmen → Zone suchen → Retest abwarten → Stop berechnen → Lots berechnen →
+  TP berechnen → Order aufgeben → Warten/Schließen. Bei Nicht-Erfüllung (Range zu
+  groß/klein, keine Zone, kein Retest) → „Kein Trade heute" mit Disziplin-Hinweis.
+  Zeigt Uhrzeit-Warnung (zu früh / zu spät), Fortschrittsbalken, Zusammenfassung
+  aller Werte am Ende.
+- `frontend/aperture/app/components/NavTabs.tsx` – Prep-Tab zwischen Dashboard und Journal
+  eingefügt.
+
 ## 09.11.2026
+
+### – Aperture-Umbau: Journal-Tab + Navigation aufgeräumt
+- `frontend/aperture/app/components/NavTabs.tsx` – Tabs auf 4 reduziert: Dashboard, Journal,
+  Strategien, Backtest. Entfernt: Heute, Muster, Suche, Evolution, Copy-Check.
+- `frontend/aperture/app/journal/page.tsx` – NEU. Neue Route /journal mit Auth-Check.
+- `frontend/aperture/app/components/journal/JournalWorkbench.tsx` – NEU. Trading-Journal:
+  Screenshot per Cmd+V einfügen (Clipboard API), Trade-Formular (Symbol, Richtung, Lots,
+  Entry/Stop/Target/Exit, R-Ergebnis, P/L, Notizen), Upload zu Supabase Storage,
+  Trade-Liste mit Expand/Collapse, Stats (Winrate, Ø R, Trades).
+- `backend/main.py` – Journal-Endpoints: POST/GET/PATCH/DELETE /journal. CRUD für
+  journal_entries-Tabelle in Supabase.
+- `supabase/schema.sql` – journal_entries-Tabelle + RLS-Policies. Screenshot als base64 data URL
+  direkt in der Spalte `screenshot` (text) – kein separater Storage-Bucket nötig.
+
+- `backend/services/llm.py` – `parse_trade_screenshot()`: Sendet Screenshot (data URL) an
+  LLM (GPT-5 Mini via OpenRouter, Vision), extrahiert Trade-Daten (Symbol, Richtung, Lots,
+  Entry, Stop, Target, Exit, P/L) als JSON per Tool Call.
+- `backend/main.py` – `POST /journal/parse-screenshot`: Nimmt base64-Bild entgegen, gibt
+  erkannte Trade-Felder zurück.
+- `frontend/aperture/app/components/journal/JournalWorkbench.tsx` – Nach Cmd+V wird der
+  Screenshot automatisch an den Parser geschickt, Felder werden vorgefüllt. Anzeige
+  "Screenshot wird analysiert…" während des Parsens.
+- `frontend/aperture/app/components/backtests/BacktestWorkbench.tsx` – Hinweis-Banner wenn
+  Kursdaten für Märkte fehlen (prüft /instruments Endpoint). Zeigt welche Märkte betroffen sind
+  und Link zu histdata.com.
 
 ### – Chart-Bug fix + Trendflow-Strategie-Dokument
 - `frontend/aperture/app/components/live/LiveChart.tsx` – Key Levels und Order Blocks aus der

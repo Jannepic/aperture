@@ -38,6 +38,11 @@ show_pwhl       = input.bool(true, "Vorwoche Hoch/Tief", group="Key Levels")
 pdh_color       = input.color(color.new(#fbbf24, 0), "Vortag Farbe", group="Key Levels")
 pwh_color       = input.color(color.new(#a78bfa, 0), "Vorwoche Farbe", group="Key Levels")
 
+// Alerts
+alert_ob        = input.bool(true, "Alert bei OB-Berührung", group="Alerts")
+alert_fvg       = input.bool(true, "Alert bei FVG-Berührung", group="Alerts")
+alert_pdhl      = input.bool(false, "Alert bei Vortag Hoch/Tief", group="Alerts")
+
 
 // ── Killzones (Session-Hintergrund) ────────────────────────
 
@@ -61,6 +66,7 @@ type OB
     int   start_bar
     bool  is_bull
     bool  mitigated
+    bool  touched
     box   bx
 
 var OB[] ob_list = array.new<OB>()
@@ -78,14 +84,14 @@ if show_ob and barstate.isconfirmed
     if body > 0 and impulse >= body * ob_impulse
         // Bullish OB: bearische Kerze gefolgt von bullischem Move
         if is_bear_c and close > open
-            new_ob = OB.new(high[1], low[1], bar_index - 1, true, false, na)
+            new_ob = OB.new(high[1], low[1], bar_index - 1, true, false, false, na)
             new_ob.bx := box.new(bar_index - 1, high[1], bar_index + 50, low[1],
                  border_color=color.new(ob_bull_color, 50), bgcolor=ob_bull_color)
             array.push(ob_list, new_ob)
 
         // Bearish OB: bullische Kerze gefolgt von bearischem Move
         if is_bull_c and close < open
-            new_ob = OB.new(high[1], low[1], bar_index - 1, false, false, na)
+            new_ob = OB.new(high[1], low[1], bar_index - 1, false, false, false, na)
             new_ob.bx := box.new(bar_index - 1, high[1], bar_index + 50, low[1],
                  border_color=color.new(ob_bear_color, 50), bgcolor=ob_bear_color)
             array.push(ob_list, new_ob)
@@ -94,6 +100,14 @@ if show_ob and barstate.isconfirmed
 if show_ob and array.size(ob_list) > 0
     for i = array.size(ob_list) - 1 to 0
         ob = array.get(ob_list, i)
+
+        // Touch-Alert: Preis berührt die Zone zum ersten Mal
+        if alert_ob and not ob.touched and not ob.mitigated
+            price_in_zone = high >= ob.bottom and low <= ob.top
+            if price_in_zone
+                ob.touched := true
+                dir = ob.is_bull ? "Bullish" : "Bearish"
+                alert(str.format("{0} OB berührt! {1} Zone {2,number,#.##}–{3,number,#.##}", dir, syminfo.ticker, ob.bottom, ob.top), alert.freq_once_per_bar)
 
         // Mitigation check
         if not ob.mitigated
@@ -126,6 +140,7 @@ type FVG
     int   start_bar
     bool  is_bull
     bool  filled
+    bool  touched
     box   bx
 
 var FVG[] fvg_list = array.new<FVG>()
@@ -133,14 +148,14 @@ var FVG[] fvg_list = array.new<FVG>()
 if show_fvg and barstate.isconfirmed
     // Bullish FVG: aktuelles Low > 2-Kerzen-zurück High
     if low > high[2]
-        gap = FVG.new(low, high[2], bar_index - 1, true, false, na)
+        gap = FVG.new(low, high[2], bar_index - 1, true, false, false, na)
         gap.bx := box.new(bar_index - 1, low, bar_index + 50, high[2],
              border_color=color.new(fvg_bull_color, 60), bgcolor=fvg_bull_color)
         array.push(fvg_list, gap)
 
     // Bearish FVG: aktuelles High < 2-Kerzen-zurück Low
     if high < low[2]
-        gap = FVG.new(low[2], high, bar_index - 1, false, false, na)
+        gap = FVG.new(low[2], high, bar_index - 1, false, false, false, na)
         gap.bx := box.new(bar_index - 1, low[2], bar_index + 50, high,
              border_color=color.new(fvg_bear_color, 60), bgcolor=fvg_bear_color)
         array.push(fvg_list, gap)
@@ -149,6 +164,14 @@ if show_fvg and barstate.isconfirmed
 if show_fvg and array.size(fvg_list) > 0
     for i = array.size(fvg_list) - 1 to 0
         gap = array.get(fvg_list, i)
+
+        // Touch-Alert: Preis berührt die FVG zum ersten Mal
+        if alert_fvg and not gap.touched and not gap.filled
+            price_in_gap = high >= gap.bottom and low <= gap.top
+            if price_in_gap
+                gap.touched := true
+                dir = gap.is_bull ? "Bullish" : "Bearish"
+                alert(str.format("{0} FVG berührt! {1} Gap {2,number,#.##}–{3,number,#.##}", dir, syminfo.ticker, gap.bottom, gap.top), alert.freq_once_per_bar)
 
         if not gap.filled
             if gap.is_bull and low <= gap.bottom
@@ -185,3 +208,10 @@ prev_week_l = request.security(syminfo.tickerid, "W", low[1],  lookahead=barmerg
 
 plot(show_pwhl ? prev_week_h : na, "Vorwoche Hoch", pwh_color, 1, plot.style_linebr, display=display.pane)
 plot(show_pwhl ? prev_week_l : na, "Vorwoche Tief", pwh_color, 1, plot.style_linebr, display=display.pane)
+
+// ── Vortag-Alerts ──────────────────────────────────────────
+if alert_pdhl and not na(prev_day_h)
+    if high >= prev_day_h and low[1] < prev_day_h
+        alert(str.format("Vortag HOCH erreicht! {0} @ {1,number,#.##}", syminfo.ticker, prev_day_h), alert.freq_once_per_bar)
+    if low <= prev_day_l and high[1] > prev_day_l
+        alert(str.format("Vortag TIEF erreicht! {0} @ {1,number,#.##}", syminfo.ticker, prev_day_l), alert.freq_once_per_bar)

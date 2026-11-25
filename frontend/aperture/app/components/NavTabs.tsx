@@ -5,13 +5,10 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/", label: "Dashboard" },
-  { href: "/heute", label: "Heute" },
+  { href: "/prep", label: "Prep" },
+  { href: "/journal", label: "Journal" },
   { href: "/strategies", label: "Strategien" },
   { href: "/backtests", label: "Backtest" },
-  { href: "/patterns", label: "Muster" },
-  { href: "/search", label: "Suche" },
-  { href: "/evolve", label: "Evolution" },
-  { href: "/signals", label: "Copy-Check" },
 ];
 
 export default function NavTabs() {

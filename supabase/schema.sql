@@ -57,3 +57,28 @@ create table public.strategy_archive (
 alter table public.strategy_archive enable row level security;
 create policy "own archive: select" on public.strategy_archive for select using ((select auth.uid()) = user_id);
 create policy "own archive: insert" on public.strategy_archive for insert with check ((select auth.uid()) = user_id);
+
+-- ── Trading-Journal ──────────────────────────────────────
+create table public.journal_entries (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  traded_at   timestamptz not null,
+  symbol      text not null,
+  direction   text not null check (direction in ('long', 'short')),
+  lots        numeric not null check (lots > 0),
+  entry_price numeric not null,
+  stop_price  numeric,
+  target_price numeric,
+  exit_price  numeric,
+  result_r    numeric,
+  pnl         numeric,
+  screenshot  text,
+  notes       text,
+  tags        text[] not null default '{}',
+  created_at  timestamptz not null default now()
+);
+alter table public.journal_entries enable row level security;
+create policy "own journal: select" on public.journal_entries for select using ((select auth.uid()) = user_id);
+create policy "own journal: insert" on public.journal_entries for insert with check ((select auth.uid()) = user_id);
+create policy "own journal: update" on public.journal_entries for update using ((select auth.uid()) = user_id);
+create policy "own journal: delete" on public.journal_entries for delete using ((select auth.uid()) = user_id);
