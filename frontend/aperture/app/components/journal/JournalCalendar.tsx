@@ -25,22 +25,27 @@ function toLocalDate(isoStr: string): string {
   return `${y}-${m}-${day}`;
 }
 
-export default function JournalCalendar({ entries }: { entries: JournalEntry[] }) {
+export default function JournalCalendar({ entries, filter = "Alle" }: { entries: JournalEntry[]; filter?: string }) {
   const [viewDate, setViewDate] = useState(() => new Date());
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
 
+  const filtered = useMemo(
+    () => (filter === "Alle" ? entries : entries.filter((e) => e.symbol === filter)),
+    [entries, filter],
+  );
+
   const dayMap = useMemo(() => {
     const map: Record<string, DayData> = {};
-    for (const e of entries) {
+    for (const e of filtered) {
       const key = toLocalDate(e.traded_at);
       if (!map[key]) map[key] = { pnl: 0, trades: 0 };
       map[key].trades += 1;
       if (e.pnl != null) map[key].pnl += e.pnl;
     }
     return map;
-  }, [entries]);
+  }, [filtered]);
 
   const firstDay = new Date(year, month, 1);
   const lastDay = new Date(year, month + 1, 0);

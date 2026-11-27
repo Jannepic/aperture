@@ -98,6 +98,7 @@ export default function JournalWorkbench() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [marketFilter, setMarketFilter] = useState("Alle");
 
   // ── Load entries ──
   const loadEntries = useCallback(async () => {
@@ -218,18 +219,21 @@ export default function JournalWorkbench() {
     }
   }
 
-  // ── Stats ──
-  const totalTrades = entries.length;
-  const wins = entries.filter((e) => e.result_r !== null && e.result_r > 0).length;
-  const losses = entries.filter((e) => e.result_r !== null && e.result_r < 0).length;
+  // ── Filtered entries ──
+  const filtered = marketFilter === "Alle" ? entries : entries.filter((e) => e.symbol === marketFilter);
+
+  // ── Stats (based on filtered) ──
+  const totalTrades = filtered.length;
+  const wins = filtered.filter((e) => e.result_r !== null && e.result_r > 0).length;
+  const losses = filtered.filter((e) => e.result_r !== null && e.result_r < 0).length;
   const rated = wins + losses;
   const winrate = rated > 0 ? ((wins / rated) * 100).toFixed(0) : "–";
-  const ratedEntries = entries.filter((e) => e.result_r !== null);
+  const ratedEntries = filtered.filter((e) => e.result_r !== null);
   const avgR =
     ratedEntries.length > 0
       ? (ratedEntries.reduce((s, e) => s + e.result_r!, 0) / ratedEntries.length).toFixed(2)
       : "–";
-  const totalPnl = entries
+  const totalPnl = filtered
     .filter((e) => e.pnl !== null)
     .reduce((s, e) => s + e.pnl!, 0);
 
@@ -243,6 +247,23 @@ export default function JournalWorkbench() {
         >
           {showForm ? "Abbrechen" : "+ Neuer Trade"}
         </button>
+      </div>
+
+      {/* Market Filter */}
+      <div className="flex gap-2">
+        {["Alle", "GBPJPY", "XAUUSD"].map((f) => (
+          <button
+            key={f}
+            onClick={() => setMarketFilter(f)}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              marketFilter === f
+                ? "bg-purple-600 text-white"
+                : "bg-white/10 text-white/60 hover:bg-white/20"
+            }`}
+          >
+            {f}
+          </button>
+        ))}
       </div>
 
       {/* Stats */}
@@ -263,7 +284,7 @@ export default function JournalWorkbench() {
       </div>
 
       {/* Calendar */}
-      <JournalCalendar entries={entries} />
+      <JournalCalendar entries={entries} filter={marketFilter} />
 
       {/* Paste hint */}
       {!showForm && (
@@ -360,11 +381,13 @@ export default function JournalWorkbench() {
       {/* Entry list */}
       {loading ? (
         <p className="text-center text-white/40">Lädt…</p>
-      ) : entries.length === 0 ? (
-        <p className="text-center text-white/40">Noch keine Trades dokumentiert.</p>
+      ) : filtered.length === 0 ? (
+        <p className="text-center text-white/40">
+          {entries.length === 0 ? "Noch keine Trades dokumentiert." : `Keine Trades für ${marketFilter}.`}
+        </p>
       ) : (
         <div className="space-y-2">
-          {entries.map((entry) => (
+          {filtered.map((entry) => (
             <JournalCard
               key={entry.id}
               entry={entry}

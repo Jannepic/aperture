@@ -3,17 +3,12 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
-/* ── Session-Konfigurationen ─────────────────────────────── */
+/* ── Markt-Konfigurationen ─────────────────────────────────── */
 
-interface SessionConfig {
+interface MarketConfig {
   key: string;
   label: string;
   symbol: string;
-  timeLabel: string;
-  startHour: number;
-  endHour: number;
-  flatTime: string;
-  prepMinutesBefore: number;
   pipMultiplier: number;
   pipSize: number;
   pipTip: string;
@@ -23,18 +18,14 @@ interface SessionConfig {
   asiaStart: string;
   asiaEnd: string;
   color: string;
+  description: string;
 }
 
-const SESSIONS: SessionConfig[] = [
+const MARKETS: MarketConfig[] = [
   {
-    key: "gbpjpy-morning",
-    label: "London Morning",
+    key: "gbpjpy",
+    label: "GBPJPY",
     symbol: "GBPJPY",
-    timeLabel: "09:00–11:30",
-    startHour: 9,
-    endHour: 11,
-    flatTime: "11:30",
-    prepMinutesBefore: 5,
     pipMultiplier: 100,
     pipSize: 0.01,
     pipTip: "Bei GBPJPY sind Pips die letzten 2 Stellen vor dem Komma. Hoch 212.500 − Tief 212.300 = 20 Pips.",
@@ -44,16 +35,12 @@ const SESSIONS: SessionConfig[] = [
     asiaStart: "01:00",
     asiaEnd: "08:59",
     color: "fuchsia",
+    description: "Forex-Paar, enge Ranges, Asia-Ausbruch",
   },
   {
-    key: "xauusd-evening",
-    label: "US Session (Gold)",
+    key: "xauusd",
+    label: "XAUUSD (Gold)",
     symbol: "XAUUSD",
-    timeLabel: "17:00–19:00",
-    startHour: 17,
-    endHour: 19,
-    flatTime: "19:00",
-    prepMinutesBefore: 5,
     pipMultiplier: 10,
     pipSize: 0.1,
     pipTip: "Bei Gold (XAUUSD) ist 1 Pip = 0.10 USD. Also 2650.00 → 2651.00 = 10 Pips, 2650.00 → 2650.50 = 5 Pips.",
@@ -63,6 +50,7 @@ const SESSIONS: SessionConfig[] = [
     asiaStart: "01:00",
     asiaEnd: "08:59",
     color: "amber",
+    description: "Gold, größere Moves, höhere Volatilität",
   },
 ];
 
@@ -78,7 +66,7 @@ interface Quote {
   digits: number;
 }
 
-/* ── Steps pro Session generieren ────────────────────────── */
+/* ── Steps pro Markt generieren ────────────────────────── */
 
 interface Step {
   title: string;
@@ -88,12 +76,12 @@ interface Step {
   hasCalc?: boolean;
 }
 
-function buildSteps(s: SessionConfig): Step[] {
+function buildSteps(m: MarketConfig): Step[] {
   return [
     {
       title: "Chart öffnen",
       instructions: [
-        `Öffne ${s.symbol} im 5-Minuten-Chart auf TradingView.`,
+        `Öffne ${m.symbol} im 5-Minuten-Chart auf TradingView.`,
         "Zoom raus, bis du die ganze Nacht siehst (ab 01:00).",
         "Der Trendflow-Indikator sollte aktiv sein (farbige Boxen + Hintergründe sichtbar).",
       ],
@@ -101,26 +89,26 @@ function buildSteps(s: SessionConfig): Step[] {
     {
       title: "Asia-Range ablesen",
       instructions: [
-        `Schau auf die Kerzen zwischen ${s.asiaStart} und ${s.asiaEnd} (die Asia-Killzone).`,
+        `Schau auf die Kerzen zwischen ${m.asiaStart} und ${m.asiaEnd} (die Asia-Killzone).`,
         "Halte das Fadenkreuz auf den höchsten Punkt → lies den Preis rechts ab.",
         "Halte das Fadenkreuz auf den tiefsten Punkt → lies den Preis rechts ab.",
-        `Tipp: ${s.pipTip}`,
+        `Tipp: ${m.pipTip}`,
       ],
       inputs: [
         { key: "asia_high", label: "Asia-Hoch", type: "number", step: "0.01" },
         { key: "asia_low", label: "Asia-Tief", type: "number", step: "0.01" },
       ],
       decision: {
-        yes: `Range ist ${s.rangeMin}–${s.rangeMax} Pips → weiter`,
-        no: `Range < ${s.rangeMin} oder > ${s.rangeMax} Pips → KEIN TRADE`,
+        yes: `Range ist ${m.rangeMin}–${m.rangeMax} Pips → weiter`,
+        no: `Range < ${m.rangeMin} oder > ${m.rangeMax} Pips → KEIN TRADE`,
         noAction: "stop",
       },
     },
     {
       title: "Bias bestimmen",
       instructions: [
-        `Erste Kerze um ${s.asiaStart}: wo hat sie geöffnet?`,
-        `Letzte Kerze um ${s.asiaEnd}: wo hat sie geschlossen?`,
+        `Erste Kerze um ${m.asiaStart}: wo hat sie geöffnet?`,
+        `Letzte Kerze um ${m.asiaEnd}: wo hat sie geschlossen?`,
         "Close HÖHER als Open → LONG-Bias (du suchst Kaufgelegenheiten)",
         "Close TIEFER als Open → SHORT-Bias (du suchst Verkaufsgelegenheiten)",
       ],
@@ -148,7 +136,7 @@ function buildSteps(s: SessionConfig): Step[] {
       },
     },
     {
-      title: `Einstieg + Stop eingeben`,
+      title: "Einstieg + Stop eingeben",
       instructions: [
         "Warte auf eine Bestätigungskerze IN der Box, dann gib deine Order in MetaTrader auf.",
         "Mach einen Screenshot der Order (mit Entry und Stop sichtbar).",
@@ -162,7 +150,7 @@ function buildSteps(s: SessionConfig): Step[] {
       hasCalc: true,
       decision: {
         yes: "Werte stimmen → Order aufgeben",
-        no: `Kein Retest bis ${s.flatTime} → KEIN TRADE`,
+        no: "Kein gutes Setup → KEIN TRADE",
         noAction: "stop",
       },
     },
@@ -170,7 +158,7 @@ function buildSteps(s: SessionConfig): Step[] {
       title: "Order aufgeben",
       instructions: [
         "Geh in MetaTrader → Neue Order.",
-        `Symbol: ${s.symbol}`,
+        `Symbol: ${m.symbol}`,
         "Typ: Sell (Short) oder Buy (Long) – je nach Bias",
         "Übernimm die berechneten Werte (Lots, SL, TP) aus dem Rechner oben.",
         "→ Order absenden.",
@@ -181,7 +169,7 @@ function buildSteps(s: SessionConfig): Step[] {
       instructions: [
         "Entweder TP wird getroffen → Gewinn (+1.5R)",
         "Oder SL wird getroffen → Verlust (−1.0R)",
-        `Oder ${s.flatTime} und der Trade läuft noch → ALLES SCHLIESSEN.`,
+        "Oder Killzone vorbei und der Trade läuft noch → ALLES SCHLIESSEN.",
         "Ab 1.0R Gewinn: Stop auf Entry verschieben (Breakeven).",
         "",
         "Danach: Screenshot vom MetaTrader → in Aperture Journal einfügen (⌘V).",
@@ -193,11 +181,11 @@ function buildSteps(s: SessionConfig): Step[] {
 /* ── Rechner-Komponente ──────────────────────────────────── */
 
 function CalcPanel({
-  session,
+  market,
   quote,
   values,
 }: {
-  session: SessionConfig;
+  market: MarketConfig;
   quote: Quote | null;
   values: Record<string, string>;
 }) {
@@ -210,20 +198,20 @@ function CalcPanel({
   if (!entry || !stop || !values.bias) return null;
 
   const stopDistPrice = Math.abs(entry - stop);
-  const stopPips = Math.round(stopDistPrice / session.pipSize);
+  const stopPips = Math.round(stopDistPrice / market.pipSize);
   const lots = Math.floor((riskEur / (stopPips * pipValueEur)) * 100) / 100;
   const tpDistPrice = stopDistPrice * 1.5;
   const tp = isLong ? entry + tpDistPrice : entry - tpDistPrice;
-  const digits = quote?.digits ?? (session.symbol === "GBPJPY" ? 3 : 2);
+  const digits = quote?.digits ?? (market.symbol === "GBPJPY" ? 3 : 2);
   const riskActual = Math.round(stopPips * pipValueEur * lots * 100) / 100;
 
-  const stopOk = stopPips <= session.maxStopPips;
+  const stopOk = stopPips <= market.maxStopPips;
   const directionOk = isLong ? stop < entry : stop > entry;
 
   return (
     <div className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10 space-y-3">
       <p className="text-xs font-medium text-white/50 uppercase tracking-wider">
-        Auto-Rechner ({session.symbol})
+        Auto-Rechner ({market.symbol})
       </p>
 
       {!directionOk && (
@@ -234,7 +222,7 @@ function CalcPanel({
 
       {directionOk && !stopOk && (
         <div className="rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300 ring-1 ring-red-500/30">
-          Stop zu groß: {stopPips} Pips (max. {session.maxStopPips}). KEIN TRADE.
+          Stop zu groß: {stopPips} Pips (max. {market.maxStopPips}). KEIN TRADE.
         </div>
       )}
 
@@ -250,7 +238,7 @@ function CalcPanel({
       {directionOk && stopOk && (
         <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-white/40 sm:grid-cols-4">
           <p>Pip-Wert/Lot: {pipValueEur.toFixed(2)}€</p>
-          <p>Reward: {(tpDistPrice / session.pipSize).toFixed(0)} Pips</p>
+          <p>Reward: {(tpDistPrice / market.pipSize).toFixed(0)} Pips</p>
           <p>R:R = 1 : 1.5</p>
           {quote && <p>Kurs: {quote.price} (live)</p>}
         </div>
@@ -270,11 +258,11 @@ function CalcPanel({
               {parseFloat(values.user_lots) > lots && " (du riskierst mehr als 0.5%)"}
             </p>
           )}
-          {values.user_tp && Math.abs(parseFloat(values.user_tp) - tp) > session.pipSize * 2 && (
+          {values.user_tp && Math.abs(parseFloat(values.user_tp) - tp) > market.pipSize * 2 && (
             <p>TP: {values.user_tp} → empfohlen: <strong>{tp.toFixed(digits)}</strong> (1.5R)</p>
           )}
           {!values.user_tp && <p>Kein TP gesetzt → empfohlen: <strong>{tp.toFixed(digits)}</strong></p>}
-          {parseFloat(values.user_lots) === lots && values.user_tp && Math.abs(parseFloat(values.user_tp) - tp) <= session.pipSize * 2 && (
+          {parseFloat(values.user_lots) === lots && values.user_tp && Math.abs(parseFloat(values.user_tp) - tp) <= market.pipSize * 2 && (
             <p className="text-emerald-300">Alles passt!</p>
           )}
         </div>
@@ -301,11 +289,9 @@ function CalcValue({ label, value, ok, highlight }: { label: string; value: stri
 /* ── Screenshot-Paste-Komponente ──────────────────────────── */
 
 function ScreenshotPaste({
-  session,
   values,
   setValues,
 }: {
-  session: SessionConfig;
   values: Record<string, string>;
   setValues: (v: Record<string, string>) => void;
 }) {
@@ -389,12 +375,12 @@ function ScreenshotPaste({
 /* ── Chart-Screenshot-Paste für Steps 2+3 ───────────────── */
 
 function ChartPaste({
-  session,
+  market,
   values,
   setValues,
   stepIndex,
 }: {
-  session: SessionConfig;
+  market: MarketConfig;
   values: Record<string, string>;
   setValues: (v: Record<string, string>) => void;
   stepIndex: number;
@@ -424,7 +410,7 @@ function ChartPaste({
           const res = await apiFetch("/prep/parse-chart", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image: dataUrl, symbol: session.symbol }),
+            body: JSON.stringify({ image: dataUrl, symbol: market.symbol }),
           });
           if (!res.ok) throw new Error("Parse fehlgeschlagen");
           const data = await res.json();
@@ -495,7 +481,7 @@ function ChartPaste({
 /* ── Hauptkomponente ─────────────────────────────────────── */
 
 export default function PrepChecklist() {
-  const [session, setSession] = useState<SessionConfig | null>(null);
+  const [market, setMarket] = useState<MarketConfig | null>(null);
   const [currentStep, setCurrentStep] = useState(0);
   const [values, setValues] = useState<Record<string, string>>({});
   const [stopped, setStopped] = useState(false);
@@ -504,25 +490,25 @@ export default function PrepChecklist() {
   const [quoteLoading, setQuoteLoading] = useState(false);
 
   useEffect(() => {
-    if (!session) { setQuote(null); return; }
+    if (!market) { setQuote(null); return; }
     setQuoteLoading(true);
-    apiFetch(`/quote/${session.symbol}`)
+    apiFetch(`/quote/${market.symbol}`)
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((q: Quote) => setQuote(q))
       .catch(() => setQuote(null))
       .finally(() => setQuoteLoading(false));
-  }, [session]);
+  }, [market]);
 
-  const steps = session ? buildSteps(session) : [];
+  const steps = market ? buildSteps(market) : [];
   const step = steps[currentStep];
 
   const rangePips =
-    session && values.asia_high && values.asia_low
-      ? Math.round(Math.abs(parseFloat(values.asia_high) - parseFloat(values.asia_low)) * session.pipMultiplier)
+    market && values.asia_high && values.asia_low
+      ? Math.round(Math.abs(parseFloat(values.asia_high) - parseFloat(values.asia_low)) * market.pipMultiplier)
       : null;
 
   const rangeOk =
-    session && rangePips !== null && rangePips >= session.rangeMin && rangePips <= session.rangeMax;
+    market && rangePips !== null && rangePips >= market.rangeMin && rangePips <= market.rangeMax;
 
   function handleNext() {
     if (currentStep < steps.length - 1) {
@@ -537,87 +523,51 @@ export default function PrepChecklist() {
   }
 
   function handleReset() {
-    setSession(null);
+    setMarket(null);
     setCurrentStep(0);
     setValues({});
     setStopped(false);
     setCompleted(false);
   }
 
-  const now = new Date();
-  const hours = now.getHours();
-
-  function suggestedSession(): SessionConfig | null {
-    if (hours >= 8 && hours < 12) return SESSIONS[0];
-    if (hours >= 16 && hours < 20) return SESSIONS[1];
-    return null;
-  }
-
-  const suggested = suggestedSession();
-
-  /* ── Session-Auswahl ──────────────────────────────────── */
-  if (!session) {
+  /* ── Markt-Auswahl ──────────────────────────────────────── */
+  if (!market) {
     return (
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Session Prep</h1>
           <p className="mt-1 text-sm text-white/50">
-            Wähle deine Trading-Session – die Checkliste passt sich automatisch an.
+            Welchen Markt willst du heute traden?
           </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {SESSIONS.map((s) => {
-            const isSuggested = suggested?.key === s.key;
+          {MARKETS.map((m) => {
             const borderColor =
-              s.color === "fuchsia"
+              m.color === "fuchsia"
                 ? "ring-fuchsia-500/40 hover:ring-fuchsia-400/60"
                 : "ring-amber-500/40 hover:ring-amber-400/60";
-            const bgColor =
-              s.color === "fuchsia" ? "bg-fuchsia-500/10" : "bg-amber-500/10";
             const accentText =
-              s.color === "fuchsia" ? "text-fuchsia-300" : "text-amber-300";
+              m.color === "fuchsia" ? "text-fuchsia-300" : "text-amber-300";
 
             return (
               <button
-                key={s.key}
-                onClick={() => setSession(s)}
-                className={`rounded-2xl p-6 text-left ring-1 transition ${borderColor} ${
-                  isSuggested ? bgColor : "bg-white/5"
-                }`}
+                key={m.key}
+                onClick={() => setMarket(m)}
+                className={`rounded-2xl bg-white/5 p-6 text-left ring-1 transition ${borderColor}`}
               >
-                {isSuggested && (
-                  <span className={`mb-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${bgColor} ${accentText}`}>
-                    Jetzt empfohlen
-                  </span>
-                )}
-                <p className={`text-lg font-semibold ${accentText}`}>{s.label}</p>
-                <p className="mt-1 text-sm text-white/70">
-                  {s.symbol} · {s.timeLabel} (Berlin)
-                </p>
-                <p className="mt-3 text-xs text-white/40">
-                  {s.symbol === "GBPJPY"
-                    ? "London-Killzone, Asia-Ausbruch, enge Ranges"
-                    : "US-Session, Gold-Volatilität, größere Moves"}
-                </p>
+                <p className={`text-lg font-semibold ${accentText}`}>{m.label}</p>
+                <p className="mt-1 text-sm text-white/70">{m.symbol}</p>
+                <p className="mt-3 text-xs text-white/40">{m.description}</p>
               </button>
             );
           })}
         </div>
-
-        {!suggested && (
-          <div className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm text-white/50">
-            Aktuell keine aktive Killzone – du kannst trotzdem eine Session zur Vorbereitung wählen.
-          </div>
-        )}
       </div>
     );
   }
 
-  /* ── Zeitwarnungen ────────────────────────────────────── */
-  const tooEarly = hours < session.startHour - 1;
-  const tooLate = hours >= session.endHour;
-  const accentColor = session.color === "fuchsia" ? "fuchsia" : "amber";
+  const accentColor = market.color === "fuchsia" ? "fuchsia" : "amber";
 
   return (
     <div className="space-y-6">
@@ -625,7 +575,7 @@ export default function PrepChecklist() {
         <div>
           <h1 className="text-2xl font-bold">Session Prep</h1>
           <p className="mt-1 text-sm text-white/50">
-            {session.label} · {session.symbol} · {session.timeLabel}
+            {market.label} · {market.symbol}
             {quote && !quoteLoading && (
               <span className="ml-2 text-emerald-400">{quote.price} (live)</span>
             )}
@@ -636,20 +586,9 @@ export default function PrepChecklist() {
           onClick={handleReset}
           className="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 transition"
         >
-          {stopped || completed ? "Neu starten" : "Session wechseln"}
+          {stopped || completed ? "Neu starten" : "Markt wechseln"}
         </button>
       </div>
-
-      {tooEarly && (
-        <div className="rounded-xl border border-blue-300/20 bg-blue-500/10 px-5 py-3 text-sm text-blue-100">
-          Noch zu früh für die {session.label}. Komm ab {session.startHour - 1}:{String(60 - session.prepMinutesBefore).padStart(2, "0")} zurück.
-        </div>
-      )}
-      {tooLate && (
-        <div className="rounded-xl border border-amber-300/20 bg-amber-500/10 px-5 py-3 text-sm text-amber-100">
-          Die {session.label} Killzone ist vorbei (nach {session.endHour}:00). Nächste Session abwarten!
-        </div>
-      )}
 
       {/* Progress */}
       <div className="flex gap-1">
@@ -674,7 +613,7 @@ export default function PrepChecklist() {
       {/* Stopped state */}
       {stopped && (
         <div className="rounded-2xl border border-amber-300/20 bg-amber-500/10 p-8 text-center">
-          <p className="text-3xl font-bold text-amber-200">Kein Trade diese Session</p>
+          <p className="text-3xl font-bold text-amber-200">Kein Trade</p>
           <p className="mt-3 text-white/60">
             Disziplin bedeutet: nicht jeden Tag traden, sondern nur wenn alles passt.
           </p>
@@ -689,9 +628,9 @@ export default function PrepChecklist() {
         <div className="rounded-2xl border border-emerald-300/20 bg-emerald-500/10 p-8 text-center">
           <p className="text-3xl font-bold text-emerald-200">Trade läuft!</p>
           <p className="mt-3 text-white/60">
-            Jetzt abwarten. Um {session.flatTime} alles schließen was noch offen ist.
+            Jetzt abwarten. Wenn die Killzone vorbei ist, alles schließen was noch offen ist.
           </p>
-          <CalcPanel session={session} quote={quote} values={values} />
+          <CalcPanel market={market} quote={quote} values={values} />
         </div>
       )}
 
@@ -771,14 +710,14 @@ export default function PrepChecklist() {
 
           {/* Chart-Paste für Steps 2+3 (Asia-Range + Bias) */}
           {(currentStep === 1 || currentStep === 2) && (
-            <ChartPaste session={session} values={values} setValues={setValues} stepIndex={currentStep} />
+            <ChartPaste market={market} values={values} setValues={setValues} stepIndex={currentStep} />
           )}
 
           {/* Screenshot-Paste + Auto-Rechner */}
           {step.hasCalc && (
             <>
-              <ScreenshotPaste session={session} values={values} setValues={setValues} />
-              <CalcPanel session={session} quote={quote} values={values} />
+              <ScreenshotPaste values={values} setValues={setValues} />
+              <CalcPanel market={market} quote={quote} values={values} />
             </>
           )}
 

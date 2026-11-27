@@ -3,6 +3,23 @@
 Damit ich (Janne) nachvollziehen kann, was ich selbst gebaut habe und was ich mir noch genau
 anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – was – warum.
 
+## 27.11.2026
+
+### – Prep: Zeit-Logik entfernt, marktbasiert umgebaut
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Komplett umgeschrieben.
+  `SessionConfig` → `MarketConfig` (ohne startHour/endHour/prepMinutesBefore/timeLabel).
+  `suggestedSession()` und tooEarly/tooLate-Warnungen entfernt. Markt-Auswahl jetzt:
+  „Welchen Markt willst du heute traden?" mit GBPJPY + XAUUSD Karten, ohne Zeitempfehlung.
+  Alle marktspezifischen Werte (pipMultiplier, maxStopPips, Ranges) bleiben erhalten.
+  CalcPanel, ScreenshotPaste und ChartPaste unverändert übernommen.
+
+### – Journal: Markt-Filter für Kalender, Stats und Trade-Liste
+- `frontend/aperture/app/components/journal/JournalCalendar.tsx` – Neuer `filter`-Prop
+  (default "Alle"), filtert Einträge nach Symbol bevor dayMap berechnet wird.
+- `frontend/aperture/app/components/journal/JournalWorkbench.tsx` – `marketFilter`-State
+  mit Toggle-Buttons (Alle / GBPJPY / XAUUSD). Stats, Kalender und Trade-Liste nutzen
+  alle den gefilterten Datensatz. Leerzustand zeigt passende Meldung pro Filter.
+
 ## 23.11.2026
 
 ### – Trendflow-Indikator: Push-Alerts bei Zone-Berührung
