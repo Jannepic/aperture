@@ -46,7 +46,7 @@ const MARKETS: MarketConfig[] = [
     pipTip: "Bei Gold (XAUUSD) ist 1 Pip = 0.10 USD. Also 2650.00 → 2651.00 = 10 Pips, 2650.00 → 2650.50 = 5 Pips.",
     maxStopPips: 80,
     rangeMin: 30,
-    rangeMax: 200,
+    rangeMax: 2000,
     asiaStart: "01:00",
     asiaEnd: "08:59",
     color: "amber",
@@ -66,6 +66,136 @@ interface Quote {
   digits: number;
 }
 
+/* ── Zeitabhängige Guidance ───────────────────────────────── */
+
+interface TimeGuidance {
+  phase: string;
+  phaseColor: string;
+  biasSource: string;
+  biasHow: string[];
+  chartFocus: string[];
+  zoneTips: string[];
+  warning: string | null;
+}
+
+function getTimeGuidance(hour: number): TimeGuidance {
+  if (hour >= 1 && hour < 9) {
+    return {
+      phase: "Asia-Session (01:00–09:00)",
+      phaseColor: "text-violet-300",
+      biasSource: "Asia läuft noch – Bias ist noch nicht entschieden",
+      biasHow: [
+        "Die Asia-Session läuft noch. Warte bis mindestens 09:00 für einen klaren Bias.",
+        "Du kannst aber schon den Chart vorbereiten und Zonen markieren.",
+      ],
+      chartFocus: [
+        "Achte auf Zonen (Order Blocks, FVGs) die sich gerade bilden.",
+        "Vortag Hoch/Tief (gelbe Linien) als potenzielle Reaktionspunkte markieren.",
+        "Noch kein Trade – nur vorbereiten.",
+      ],
+      zoneTips: [
+        "Zonen die sich jetzt bilden, könnten später relevant werden.",
+        "Notiere dir auffällige Level für die London-Session.",
+      ],
+      warning: "Asia läuft noch – Bias steht erst ab 09:00 fest.",
+    };
+  }
+
+  if (hour >= 9 && hour < 13) {
+    return {
+      phase: "London-Session (09:00–13:00)",
+      phaseColor: "text-blue-300",
+      biasSource: "Asia-Bias (Close vs. Open der Asia-Kerzen)",
+      biasHow: [
+        "Schau auf die Asia-Session (01:00–09:00): Close höher als Open → Long, tiefer → Short.",
+        "Der Asia-Bias ist in der London-Session am zuverlässigsten.",
+        "Screenshot: Zoom so raus, dass die komplette Asia-Session sichtbar ist.",
+      ],
+      chartFocus: [
+        "Wo hat der Preis in Asia reagiert? Gibt es ungetestete Zonen?",
+        "Nach einem starken Asia-Move: erwarte einen Pullback bevor du einsteigst.",
+        "Vortag Hoch/Tief sind besonders relevant – oft der erste große Reaktionspunkt.",
+      ],
+      zoneTips: [
+        "Long-Bias → blaue Box UNTER dem Preis, idealerweise im Bereich des Asia-Pullbacks.",
+        "Short-Bias → rote Box ÜBER dem Preis.",
+        "Stärkste Zonen: Order Block + Vortag Hoch/Tief auf dem gleichen Level.",
+      ],
+      warning: null,
+    };
+  }
+
+  if (hour >= 13 && hour < 15) {
+    return {
+      phase: "Mittagspause (13:00–15:00)",
+      phaseColor: "text-amber-300",
+      biasSource: "London-Move als Referenz",
+      biasHow: [
+        "Die London-Session ist vorbei. Der Asia-Bias wird schwächer.",
+        "Schau dir an, was London gemacht hat: Hat der Preis den Asia-Bias bestätigt oder gedreht?",
+        "Screenshot: Zoom so, dass Asia + London sichtbar sind.",
+      ],
+      chartFocus: [
+        "Oft ruhige Phase – viele Trader sind in der Pause.",
+        "Wenn London den Asia-Bias bestätigt hat → Trend ist stark, US könnte fortsetzen.",
+        "Wenn London gedreht hat → Vorsicht, Markt ist unsicher.",
+      ],
+      zoneTips: [
+        "Frische Zonen aus der London-Session sind jetzt relevant.",
+        "Asia-Zonen die schon getestet wurden → ignorieren.",
+        "Warte lieber auf 15:00 (US-Open) für klarere Setups.",
+      ],
+      warning: "Mittagspause – Markt oft ruhig, weniger gute Setups.",
+    };
+  }
+
+  if (hour >= 15 && hour < 20) {
+    return {
+      phase: "US-Session (15:00–20:00)",
+      phaseColor: "text-orange-300",
+      biasSource: "London-Move (nicht mehr Asia-Bias!)",
+      biasHow: [
+        "WICHTIG: Der Asia-Bias gilt hier kaum noch. Viele Trader nehmen Gewinne mit.",
+        "Referenz ist jetzt der London-Move: Wohin hat London den Preis gebracht?",
+        "London war Long → US kann fortsetzen ODER Profit-Taking → Pullback/Reversal.",
+        "Screenshot: Zoom so, dass der ganze Tag sichtbar ist (Asia + London + aktuell).",
+      ],
+      chartFocus: [
+        "14:30 US-Wirtschaftsdaten → können den Markt komplett drehen!",
+        "Achte auf das Volumen – steigt es? Dann kommt Bewegung.",
+        "Wenn der Preis Zonen aus London nochmal testet → potentieller Einstieg.",
+      ],
+      zoneTips: [
+        "Frische Zonen aus der US-Session bevorzugen.",
+        "London-Zonen die NICHT getestet wurden → immer noch gültig.",
+        "Asia-Zonen → zu alt, ignorieren.",
+      ],
+      warning: "Asia-Bias ist nachmittags weniger zuverlässig – London-Move als Referenz nutzen!",
+    };
+  }
+
+  // 20:00+ oder 00:00
+  return {
+    phase: "Spät-Session (ab 20:00)",
+    phaseColor: "text-red-300",
+    biasSource: "Tages-Trend (Gesamtbild)",
+    biasHow: [
+      "Markt wird ruhiger. Weniger Volumen = weniger zuverlässige Setups.",
+      "Wenn du jetzt tradest: Schau auf den gesamten Tagesverlauf als Referenz.",
+    ],
+    chartFocus: [
+      "Spread wird größer – Kosten steigen.",
+      "Weniger Marktteilnehmer → Fakeouts wahrscheinlicher.",
+      "Nur traden wenn ein sehr klares Setup da ist.",
+    ],
+    zoneTips: [
+      "Nur frische, ungetestete Zonen aus der US-Session.",
+      "Ältere Zonen sind zu diesem Zeitpunkt verbraucht.",
+    ],
+    warning: "Späte Stunde – größere Spreads, weniger Volumen. Nur traden bei klarem Setup.",
+  };
+}
+
 /* ── Steps pro Markt generieren ────────────────────────── */
 
 interface Step {
@@ -76,7 +206,7 @@ interface Step {
   hasCalc?: boolean;
 }
 
-function buildSteps(m: MarketConfig): Step[] {
+function buildSteps(m: MarketConfig, guidance: TimeGuidance): Step[] {
   return [
     {
       title: "Chart öffnen",
@@ -84,6 +214,9 @@ function buildSteps(m: MarketConfig): Step[] {
         `Öffne ${m.symbol} im 5-Minuten-Chart auf TradingView.`,
         "Zoom raus, bis du die ganze Nacht siehst (ab 01:00).",
         "Der Trendflow-Indikator sollte aktiv sein (farbige Boxen + Hintergründe sichtbar).",
+        "",
+        `📍 Aktuelle Phase: ${guidance.phase}`,
+        ...guidance.chartFocus.map((tip) => `→ ${tip}`),
       ],
     },
     {
@@ -107,10 +240,11 @@ function buildSteps(m: MarketConfig): Step[] {
     {
       title: "Bias bestimmen",
       instructions: [
-        `Erste Kerze um ${m.asiaStart}: wo hat sie geöffnet?`,
-        `Letzte Kerze um ${m.asiaEnd}: wo hat sie geschlossen?`,
-        "Close HÖHER als Open → LONG-Bias (du suchst Kaufgelegenheiten)",
-        "Close TIEFER als Open → SHORT-Bias (du suchst Verkaufsgelegenheiten)",
+        `Referenz: ${guidance.biasSource}`,
+        "",
+        ...guidance.biasHow,
+        "",
+        "Generell: Close HÖHER als Open → LONG · Close TIEFER als Open → SHORT",
       ],
       inputs: [
         {
@@ -124,6 +258,9 @@ function buildSteps(m: MarketConfig): Step[] {
     {
       title: "Zone suchen",
       instructions: [
+        ...guidance.zoneTips,
+        "",
+        "Allgemein:",
         "Long-Bias → suche eine BLAUE Box UNTER dem aktuellen Preis.",
         "Short-Bias → suche eine ROTE Box ÜBER dem aktuellen Preis.",
         "Die Box sollte noch nicht vom Preis durchbrochen worden sein.",
@@ -499,7 +636,8 @@ export default function PrepChecklist() {
       .finally(() => setQuoteLoading(false));
   }, [market]);
 
-  const steps = market ? buildSteps(market) : [];
+  const guidance = getTimeGuidance(new Date().getHours());
+  const steps = market ? buildSteps(market, guidance) : [];
   const step = steps[currentStep];
 
   const rangePips =
@@ -609,6 +747,22 @@ export default function PrepChecklist() {
           />
         ))}
       </div>
+
+      {/* Time Guidance Banner */}
+      {!stopped && !completed && (
+        <div className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">🕐</span>
+            <span className={`text-sm font-semibold ${guidance.phaseColor}`}>{guidance.phase}</span>
+          </div>
+          <p className="mt-1 text-sm text-white/60">
+            Bias-Quelle: {guidance.biasSource}
+          </p>
+          {guidance.warning && (
+            <p className="mt-2 text-sm text-amber-300/80">⚠ {guidance.warning}</p>
+          )}
+        </div>
+      )}
 
       {/* Stopped state */}
       {stopped && (

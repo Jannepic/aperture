@@ -5,6 +5,15 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+### – Prep: Zeitabhängige Guidance (worauf achten je nach Tageszeit)
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Neue `getTimeGuidance(hour)`-
+  Funktion mit 5 Phasen: Asia (01–09, "Bias steht noch nicht fest"), London (09–13,
+  "Asia-Bias am zuverlässigsten"), Mittag (13–15, "Markt oft ruhig"), US (15–20,
+  "Asia-Bias gilt kaum noch – London-Move als Referenz"), Spät (20+, "größere Spreads").
+  Jede Phase liefert: Bias-Quelle, Chart-Fokus-Tipps, Zonen-Tipps, optionale Warnung.
+  Banner über den Steps zeigt aktuelle Phase + Bias-Quelle + Warnung. Steps 1 (Chart öffnen),
+  3 (Bias) und 4 (Zone) bekommen phasenspezifische Hinweise in den Instruktionen.
+
 ### – Prep: Zeit-Logik entfernt, marktbasiert umgebaut
 - `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Komplett umgeschrieben.
   `SessionConfig` → `MarketConfig` (ohne startHour/endHour/prepMinutesBefore/timeLabel).
