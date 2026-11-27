@@ -5,6 +5,12 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+### – Auth-Lockdown: Nur erlaubte E-Mails können sich einloggen
+- `backend/services/auth.py` – `ALLOWED_EMAILS` aus Env-Variable (kommagetrennt).
+  Wenn gesetzt, prüft `get_current_user()` nach JWT-Validierung die E-Mail gegen
+  die Allowlist. Nicht erlaubte User bekommen HTTP 403. Leer = alle erlaubt (Entwicklung).
+- `backend/.env.example` – `ALLOWED_EMAILS` Feld hinzugefügt mit Erklärung.
+
 ### – Prep: Zeitabhängige Guidance (worauf achten je nach Tageszeit)
 - `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Neue `getTimeGuidance(hour)`-
   Funktion mit 5 Phasen: Asia (01–09, "Bias steht noch nicht fest"), London (09–13,
