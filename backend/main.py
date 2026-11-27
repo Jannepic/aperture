@@ -1,3 +1,4 @@
+import os
 from datetime import date, datetime
 
 from fastapi import FastAPI, Depends, HTTPException
@@ -20,10 +21,12 @@ from domain.signal_check import check_provider
 from services.live import live_view
 from services.replay import replay_view
 
+CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

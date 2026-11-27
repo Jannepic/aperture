@@ -5,6 +5,12 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+### – Deployment-Vorbereitung (Vercel + Render)
+- `backend/requirements.txt` – NEU: Dependencies für Render (kann kein uv/pyproject.toml).
+- `backend/main.py` – CORS-Origins jetzt über `CORS_ORIGINS` Env-Variable steuerbar
+  (kommagetrennt, default localhost:3000). Vercel-Domain dort eintragen.
+- `backend/.env.example` – `CORS_ORIGINS` Feld hinzugefügt.
+
 ### – Auth-Lockdown: Nur erlaubte E-Mails können sich einloggen
 - `backend/services/auth.py` – `ALLOWED_EMAILS` aus Env-Variable (kommagetrennt).
   Wenn gesetzt, prüft `get_current_user()` nach JWT-Validierung die E-Mail gegen
