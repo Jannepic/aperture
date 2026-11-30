@@ -696,8 +696,31 @@ function ChartAnalysis({
             )}
             {error && <p className="text-sm text-red-400">{error}</p>}
             {analysis && (
-              <div className="rounded-xl bg-white/5 p-4 text-left ring-1 ring-white/10">
-                <p className="text-sm text-white/80 whitespace-pre-wrap">{analysis}</p>
+              <div className="rounded-xl bg-white/5 p-4 text-left ring-1 ring-white/10 space-y-2">
+                {analysis.split("\n").filter(Boolean).map((line, i) => {
+                  const isEntry = line.includes("Entry:");
+                  const isYes = line.includes("✅");
+                  const isNo = line.includes("❌");
+                  const isWarning = line.includes("⚠");
+                  return (
+                    <p
+                      key={i}
+                      className={`text-sm ${
+                        isEntry
+                          ? isYes
+                            ? "text-emerald-300 font-semibold text-base mt-2 pt-2 border-t border-white/10"
+                            : isNo
+                            ? "text-red-300 font-semibold text-base mt-2 pt-2 border-t border-white/10"
+                            : "text-white/80 font-semibold"
+                          : isWarning
+                          ? "text-amber-300"
+                          : "text-white/70"
+                      }`}
+                    >
+                      {line}
+                    </p>
+                  );
+                })}
               </div>
             )}
             {!analyzing && (

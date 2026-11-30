@@ -174,9 +174,13 @@ def analyze_chart(
                 "- Zone + Vortag Hoch/Tief = stärkste Konfluenz\n"
                 "- Bestätigungskerze in der Zone abwarten vor Entry\n"
                 "- Kein Trade wenn keine passende Zone da ist\n\n"
-                "Antworte auf Deutsch, maximal 3-4 Sätze. Sei direkt und konkret: "
-                "Was siehst du? Gibt es eine passende Zone? Worauf soll der Trader achten? "
-                "Wenn der Chart nicht zum Bias passt, sag das klar."
+                "ANTWORTFORMAT (strikt einhalten):\n"
+                "📊 Bias: [Passt / Passt nicht] – ein kurzer Grund\n"
+                "📍 Zone: [Beschreibung der relevanten Zone oder 'Keine passende Zone']\n"
+                "⚠️ Achtung: [Warnung falls nötig, sonst weglassen]\n"
+                "✅ Entry: JA – [kurze Begründung] ODER ❌ Entry: NEIN – [kurzer Grund]\n\n"
+                "Regeln: Auf Deutsch. Jede Zeile maximal 10 Wörter. Kurz und präzise. "
+                "Die letzte Zeile ist IMMER die Entry-Empfehlung (JA oder NEIN)."
             )},
             {"role": "user", "content": [
                 {"type": "text", "text": f"Mein Prep-Kontext:\n{context}\n\nAnalysiere bitte diesen Chart:"},
