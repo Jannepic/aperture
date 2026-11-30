@@ -615,6 +615,110 @@ function ChartPaste({
   );
 }
 
+/* ── Chart-Analyse-Panel ─────────────────────────────────── */
+
+function ChartAnalysis({
+  market,
+  values,
+  guidance,
+}: {
+  market: MarketConfig;
+  values: Record<string, string>;
+  guidance: TimeGuidance;
+}) {
+  const [analyzing, setAnalyzing] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handlePaste(e: React.ClipboardEvent) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (!item.type.startsWith("image/")) continue;
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = reader.result as string;
+        setPreview(dataUrl);
+        setAnalyzing(true);
+        setError(null);
+        setAnalysis(null);
+        try {
+          const res = await apiFetch("/prep/analyze-chart", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image: dataUrl,
+              symbol: market.symbol,
+              bias: values.bias || "",
+              asia_high: values.asia_high ? parseFloat(values.asia_high) : null,
+              asia_low: values.asia_low ? parseFloat(values.asia_low) : null,
+              phase: guidance.phase,
+              phase_warning: guidance.warning,
+            }),
+          });
+          if (!res.ok) throw new Error("Analyse fehlgeschlagen");
+          const data = await res.json();
+          setAnalysis(data.analysis);
+        } catch {
+          setError("Chart konnte nicht analysiert werden.");
+        } finally {
+          setAnalyzing(false);
+        }
+      };
+      reader.readAsDataURL(file);
+      break;
+    }
+  }
+
+  return (
+    <div className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10 space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="text-sm">🔍</span>
+        <h3 className="text-sm font-semibold text-white/80">Chart analysieren</h3>
+        <span className="text-xs text-white/40">– TradingView-Screenshot einfügen</span>
+      </div>
+
+      <div
+        onPaste={handlePaste}
+        tabIndex={0}
+        className="rounded-xl border-2 border-dashed border-white/20 p-4 text-center focus:border-white/40 focus:outline-none transition cursor-pointer"
+      >
+        {preview ? (
+          <div className="space-y-3">
+            <img src={preview} alt="Chart" className="mx-auto max-h-48 rounded-lg" />
+            {analyzing && (
+              <p className="text-sm text-amber-300 animate-pulse">Chart wird analysiert…</p>
+            )}
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            {analysis && (
+              <div className="rounded-xl bg-white/5 p-4 text-left ring-1 ring-white/10">
+                <p className="text-sm text-white/80 whitespace-pre-wrap">{analysis}</p>
+              </div>
+            )}
+            {!analyzing && (
+              <p className="text-xs text-white/30">Neuen Screenshot einfügen für neue Analyse</p>
+            )}
+          </div>
+        ) : (
+          <div className="py-3">
+            <p className="text-sm text-white/50">
+              Chart-Screenshot einfügen (<kbd className="rounded bg-white/10 px-1.5 py-0.5 text-xs">⌘V</kbd>)
+            </p>
+            <p className="mt-1 text-xs text-white/30">
+              Das LLM analysiert den Chart basierend auf deinem Bias, Asia-Range und der aktuellen Tagesphase
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ── Hauptkomponente ─────────────────────────────────────── */
 
 export default function PrepChecklist() {
@@ -762,6 +866,11 @@ export default function PrepChecklist() {
             <p className="mt-2 text-sm text-amber-300/80">⚠ {guidance.warning}</p>
           )}
         </div>
+      )}
+
+      {/* Chart Analysis – immer sichtbar solange Prep läuft */}
+      {!stopped && !completed && (
+        <ChartAnalysis market={market} values={values} guidance={guidance} />
       )}
 
       {/* Stopped state */}

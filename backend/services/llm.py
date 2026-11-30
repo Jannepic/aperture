@@ -137,6 +137,56 @@ def parse_chart_screenshot(image_data_url: str, symbol: str = "") -> dict:
     return json.loads(response.choices[0].message.tool_calls[0].function.arguments)
 
 
+def analyze_chart(
+    image_data_url: str,
+    symbol: str,
+    bias: str = "",
+    asia_high: float | None = None,
+    asia_low: float | None = None,
+    phase: str = "",
+    phase_warning: str | None = None,
+) -> dict:
+    context_parts = [f"Markt: {symbol}"]
+    if bias:
+        context_parts.append(f"Bias: {bias}")
+    if asia_high is not None and asia_low is not None:
+        context_parts.append(f"Asia-Range: {asia_low} – {asia_high}")
+    if phase:
+        context_parts.append(f"Aktuelle Phase: {phase}")
+    if phase_warning:
+        context_parts.append(f"Hinweis: {phase_warning}")
+    context = "\n".join(context_parts)
+
+    response = client.chat.completions.create(
+        model="openai/gpt-5-mini",
+        messages=[
+            {"role": "system", "content": (
+                "Du bist ein Trading-Analyst für die Trendflow-Strategie (Smart Money Concepts). "
+                "Der Trader hat dir seinen aktuellen Prep-Kontext gegeben und einen TradingView-Chart-Screenshot.\n\n"
+                "Deine Aufgabe: Analysiere den Chart und gib eine KURZE, PRAKTISCHE Einschätzung.\n\n"
+                "Regeln der Strategie:\n"
+                "- Order Blocks (farbige Boxen): Blau = bullisch (Long-Zonen), Rot = bearisch (Short-Zonen)\n"
+                "- FVGs (Fair Value Gaps): Cyan = bullisch, Orange = bearisch\n"
+                "- Gelbe Linien = Vortag Hoch/Tief (starke Reaktionspunkte)\n"
+                "- Farbige Hintergründe = Killzones (Violet=Asia, Blau=London, Orange=New York)\n"
+                "- Long-Bias → suche blaue Box UNTER dem Preis\n"
+                "- Short-Bias → suche rote Box ÜBER dem Preis\n"
+                "- Zone + Vortag Hoch/Tief = stärkste Konfluenz\n"
+                "- Bestätigungskerze in der Zone abwarten vor Entry\n"
+                "- Kein Trade wenn keine passende Zone da ist\n\n"
+                "Antworte auf Deutsch, maximal 3-4 Sätze. Sei direkt und konkret: "
+                "Was siehst du? Gibt es eine passende Zone? Worauf soll der Trader achten? "
+                "Wenn der Chart nicht zum Bias passt, sag das klar."
+            )},
+            {"role": "user", "content": [
+                {"type": "text", "text": f"Mein Prep-Kontext:\n{context}\n\nAnalysiere bitte diesen Chart:"},
+                {"type": "image_url", "image_url": {"url": image_data_url, "detail": "high"}},
+            ]},
+        ],
+    )
+    return {"analysis": response.choices[0].message.content}
+
+
 if __name__ == "__main__":
     spec = parse_strategy(
         "GBPUSD Ausbruch. Asien-Spanne 01:00 bis 08:59, nur bei 15 bis 60 Pips. "

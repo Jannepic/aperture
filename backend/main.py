@@ -350,6 +350,31 @@ def prep_parse_chart(req: ChartParseRequest, user: dict = Depends(get_current_us
     return parse_chart_screenshot(req.image, req.symbol)
 
 
+class ChartAnalysisRequest(BaseModel):
+    image: str
+    symbol: str
+    bias: str = ""
+    asia_high: float | None = None
+    asia_low: float | None = None
+    phase: str = ""
+    phase_warning: str | None = None
+
+
+@app.post("/prep/analyze-chart")
+def prep_analyze_chart(req: ChartAnalysisRequest, user: dict = Depends(get_current_user)):
+    """TradingView-Screenshot + Prep-Kontext → Analyse."""
+    from services.llm import analyze_chart
+    return analyze_chart(
+        image_data_url=req.image,
+        symbol=req.symbol,
+        bias=req.bias,
+        asia_high=req.asia_high,
+        asia_low=req.asia_low,
+        phase=req.phase,
+        phase_warning=req.phase_warning,
+    )
+
+
 ## ── Journal ──────────────────────────────────────────────
 
 

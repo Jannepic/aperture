@@ -5,6 +5,20 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+## 30.11.2026
+
+### – Chart-Analyse im Prep (AI-Copilot)
+- `backend/services/llm.py` – Neue `analyze_chart()` Funktion: bekommt TradingView-Screenshot
+  + Prep-Kontext (Bias, Asia-Range, Tagesphase) und gibt eine kurze Analyse zurück. Nutzt
+  GPT-5 Mini Vision mit Trendflow-Strategie-Regeln als System-Prompt (OBs, FVGs, Key Levels,
+  Killzones). Antwortet auf Deutsch, max. 3-4 Sätze, direkt und konkret.
+- `backend/main.py` – Neuer Endpoint `POST /prep/analyze-chart` mit `ChartAnalysisRequest`
+  (image, symbol, bias, asia_high, asia_low, phase, phase_warning).
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Neue `ChartAnalysis`-Komponente:
+  Paste-Bereich für TradingView-Screenshots, sendet an Backend mit vollem Prep-Kontext,
+  zeigt LLM-Analyse inline an. Immer sichtbar zwischen Guidance-Banner und aktuellem Step,
+  solange Prep läuft (nicht bei "Kein Trade" oder "Trade läuft").
+
 ### – Deployment-Vorbereitung (Vercel + Render)
 - `backend/requirements.txt` – NEU: Dependencies für Render (kann kein uv/pyproject.toml).
 - `backend/main.py` – CORS-Origins jetzt über `CORS_ORIGINS` Env-Variable steuerbar
