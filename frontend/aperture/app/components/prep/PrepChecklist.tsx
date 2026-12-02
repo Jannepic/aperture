@@ -698,20 +698,17 @@ function ChartAnalysis({
             {analysis && (
               <div className="rounded-xl bg-white/5 p-4 text-left ring-1 ring-white/10 space-y-2">
                 {analysis.split("\n").filter(Boolean).map((line, i) => {
-                  const isEntry = line.includes("Entry:");
-                  const isYes = line.includes("✅");
-                  const isNo = line.includes("❌");
+                  const isTip = line.includes("💡");
+                  const isScenario = line.includes("🎯");
                   const isWarning = line.includes("⚠");
                   return (
                     <p
                       key={i}
                       className={`text-sm ${
-                        isEntry
-                          ? isYes
-                            ? "text-emerald-300 font-semibold text-base mt-2 pt-2 border-t border-white/10"
-                            : isNo
-                            ? "text-red-300 font-semibold text-base mt-2 pt-2 border-t border-white/10"
-                            : "text-white/80 font-semibold"
+                        isTip
+                          ? "text-emerald-300 font-semibold mt-2 pt-2 border-t border-white/10"
+                          : isScenario
+                          ? "text-blue-300"
                           : isWarning
                           ? "text-amber-300"
                           : "text-white/70"

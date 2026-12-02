@@ -5,6 +5,15 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+## 02.12.2026
+
+### – Chart-Analyse: Coach statt Gatekeeper
+- `backend/services/llm.py` – Prompt komplett umgebaut: statt JA/NEIN-Entry jetzt
+  Marktstruktur-Erklärung, Zonen-Beschreibung, Long- UND Short-Szenario, persönlicher
+  Tipp mit Begründung. Ziel: Trader soll den Chart verstehen lernen, nicht blind folgen.
+- `frontend/aperture/app/components/prep/PrepChecklist.tsx` – Formatierung angepasst:
+  Szenarien blau, Tipp grün mit Trennlinie, Warnungen amber.
+
 ## 30.11.2026
 
 ### – Chart-Analyse im Prep (AI-Copilot)
