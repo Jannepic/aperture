@@ -7,18 +7,23 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 19.12.2026
 
-### – cTrader Open API + Broker-Auswahl
+### – cTrader MCP-Client (Umbau: Socket → HTTP)
 
-- `backend/services/ctrader.py` – **NEU**: cTrader Open API v2 Client. Eigener SSL-Socket-Client
-  (kein Twisted), thread-safe für FastAPI. Verbindungs-Management mit Background-Reader-Thread,
-  Protobuf-Encoding/Decoding, automatisches Symbol-Mapping (Name→symbolId), Spot-Preis-Subscription.
-  Funktionen: `get_account()`, `get_price()`, `get_positions()`, `place_order()`, `close_trade()`,
-  `close_position()`. Benötigt Paket `ctrader-open-api` für die Protobuf-Definitionen.
-  Env: `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET`, `CTRADER_ACCESS_TOKEN`, `CTRADER_ACCOUNT_ID`,
-  `CTRADER_ENV` (demo/live).
-- `backend/main.py` – Broker-Auswahl per `BROKER` Env-Variable (ctrader oder oanda). Import
-  dynamisch, alle `/trading/`-Endpoints nutzen den gewählten Broker.
-- `backend/.env.example` – cTrader-Variablen + BROKER-Auswahl hinzugefügt.
+- `backend/services/ctrader.py` – **KOMPLETT NEU**: Statt eigenem SSL-Socket-Client + Protobuf
+  jetzt schlanker HTTP-Client, der den **cTrader MCP Server** (mcp.ctrader.com) über JSON-RPC
+  anspricht. Keine zusätzlichen Pakete nötig (nur `urllib`). Automatisches Session-Management
+  (initialize + Session-ID). Funktionen: `get_account()`, `get_price()`, `get_positions()`,
+  `get_deals()` (NEU, für Journal-Import), `get_order_history()` (NEU), `get_symbols()` (NEU),
+  `get_trendbars()` (NEU), `place_order()`, `close_trade()`, `close_position()`.
+  Env: `CTRADER_MCP_URL`, `CTRADER_MCP_TOKEN` (statt 5 alter Variablen).
+- `backend/main.py` – Neuer Endpoint `GET /trading/deals` (für Journal-Import).
+  Order-Endpoint angepasst: nutzt jetzt cTrader-Volume (lots × lotSize × 100) + relative Stop/TP.
+- `backend/.env.example` – Alte cTrader-Variablen (CLIENT_ID etc.) durch MCP-Variablen ersetzt.
+
+### – cTrader Open API (veraltet, ersetzt durch MCP-Client oben)
+
+- Alte Version: SSL-Socket-Client mit Protobuf, benötigte `ctrader-open-api`-Paket.
+  Ersetzt weil MCP-HTTP einfacher, keine Protobuf-Abhängigkeit, und FTMO-Token direkt nutzbar.
 
 ### – OANDA API-Anbindung (Trading-Modul)
 - `backend/services/oanda.py` – **NEU**: OANDA REST API v20 Client. Funktionen: `get_account()`

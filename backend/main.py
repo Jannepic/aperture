@@ -474,7 +474,7 @@ def update_journal_entry(entry_id: str, body: dict, user: dict = Depends(get_cur
     return result.data[0]
 
 
-## ── Trading (OANDA) ─────────────────────────────────────
+## ── Trading (cTrader MCP / OANDA) ───────────────────────
 
 
 @app.get("/trading/account")
@@ -538,27 +538,32 @@ def trading_order(body: OrderRequest, user: dict = Depends(get_current_user)):
     risk_amount = balance * body.risk_pct / 100
     pv = pip_value_usd(body.symbol, price_data["bid"])
 
-    # Lotgröße berechnen (abrunden auf ganze Units)
-    units_per_lot = 100_000 if inst.kind == "fx" else (100 if inst.kind == "metal" else 1)
     lots = risk_amount / (body.stop_pips * pv)
-    units = int(lots * units_per_lot)
+
+    # cTrader volume = lots × lotSize × 100 (lotSize hängt vom Instrument ab)
+    lot_size = 100_000 if inst.kind == "fx" else (100 if inst.kind == "metal" else 1)
+    volume = int(lots * lot_size * 100)
+
+    # Stop/TP als Preis-Distanz (für relative MCP-Parameter)
+    stop_distance = body.stop_pips * inst.pip
+    tp_distance = body.stop_pips * body.target_r * inst.pip
 
     if body.direction == "long":
         entry = price_data["ask"]
-        stop_loss = round(entry - body.stop_pips * inst.pip, inst.digits)
-        take_profit = round(entry + body.stop_pips * body.target_r * inst.pip, inst.digits)
+        stop_loss_price = round(entry - stop_distance, inst.digits)
+        take_profit_price = round(entry + tp_distance, inst.digits)
     else:
         entry = price_data["bid"]
-        stop_loss = round(entry + body.stop_pips * inst.pip, inst.digits)
-        take_profit = round(entry - body.stop_pips * body.target_r * inst.pip, inst.digits)
-        units = -units
+        stop_loss_price = round(entry + stop_distance, inst.digits)
+        take_profit_price = round(entry - tp_distance, inst.digits)
+        volume = -volume
 
     try:
         result = broker_service.place_order(
             symbol=body.symbol,
-            units=units,
-            stop_loss=stop_loss,
-            take_profit=take_profit,
+            units=volume,
+            stop_loss=stop_distance,
+            take_profit=tp_distance,
         )
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
@@ -568,11 +573,24 @@ def trading_order(body: OrderRequest, user: dict = Depends(get_current_user)):
         "risk_pct": body.risk_pct,
         "risk_amount": round(risk_amount, 2),
         "lots": round(lots, 2),
-        "stop_loss": stop_loss,
-        "take_profit": take_profit,
+        "stop_loss": stop_loss_price,
+        "take_profit": take_profit_price,
         "stop_pips": body.stop_pips,
         "target_r": body.target_r,
     }
+
+
+@app.get("/trading/deals")
+def trading_deals(
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+    user: dict = Depends(get_current_user),
+):
+    """Abgeschlossene Trades (für Journal-Import)."""
+    try:
+        return broker_service.get_deals(from_ts, to_ts)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 class CloseRequest(BaseModel):
