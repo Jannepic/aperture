@@ -9,6 +9,7 @@ const TABS = [
   { href: "/journal", label: "Journal" },
   { href: "/strategies", label: "Strategien" },
   { href: "/backtests", label: "Backtest" },
+  { href: "/trading", label: "Trading" },
 ];
 
 export default function NavTabs() {

@@ -1,5 +1,7 @@
 import os
 from datetime import date, datetime
+from dotenv import load_dotenv
+load_dotenv()
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware

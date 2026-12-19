@@ -5,6 +5,18 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+## 20.12.2026
+
+### – Trading Dashboard (Frontend)
+
+- `frontend/aperture/app/trading/page.tsx` – **NEU**: Trading-Seite mit Auth-Check und AppShell.
+- `frontend/aperture/app/components/trading/TradingDashboard.tsx` – **NEU**: Live-Dashboard mit
+  Kontostand (Balance, Equity, Margin, P&L), Live-Preise (GBPJPY, XAUUSD mit Bid/Ask/Spread),
+  offene Positionen (Tabelle mit Symbol, Richtung, Entry, SL, TP, P&L). Auto-Refresh alle 10s.
+  Fehlerbehandlung mit Retry-Button.
+- `frontend/aperture/app/components/NavTabs.tsx` – „Trading"-Tab in Navigation hinzugefügt.
+- `backend/main.py` – `dotenv.load_dotenv()` beim Start, damit .env automatisch geladen wird.
+
 ## 19.12.2026
 
 ### – cTrader MCP-Client (Umbau: Socket → HTTP)
