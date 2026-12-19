@@ -5,6 +5,25 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 27.11.2026
 
+## 19.12.2026
+
+### – OANDA API-Anbindung (Trading-Modul)
+- `backend/services/oanda.py` – **NEU**: OANDA REST API v20 Client. Funktionen: `get_account()`
+  (Kontostand, Margin, P&L), `get_price()` (Bid/Ask), `get_positions()` (offene Positionen),
+  `get_trades()` (offene Trades mit SL/TP), `place_order()` (Market Order), `close_trade()`,
+  `close_position()`. Symbol-Mapping Aperture→OANDA (GBPJPY→GBP_JPY). Verwendet nur
+  `urllib.request` (keine zusätzlichen Pakete). Env: `OANDA_API_KEY`, `OANDA_ACCOUNT_ID`,
+  `OANDA_ENV` (practice/live).
+- `backend/main.py` – 6 neue Endpoints unter `/trading/`:
+  - `GET /trading/account` – Kontoübersicht
+  - `GET /trading/positions` – offene Positionen
+  - `GET /trading/trades` – offene Trades mit SL/TP
+  - `GET /trading/price/{symbol}` – aktueller Bid/Ask
+  - `POST /trading/order` – Order mit Risk-Engine (berechnet Lots aus Balance × Risiko ÷ Stop × Pip-Wert)
+  - `POST /trading/close` – Trade/Position schließen
+  Die Order-Route nutzt `domain/risk.py` und `domain/instruments.py` für die Lotberechnung.
+- `backend/.env.example` – OANDA-Variablen hinzugefügt.
+
 ## 02.12.2026
 
 ### – Chart-Analyse: Coach statt Gatekeeper

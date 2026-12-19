@@ -20,6 +20,7 @@ from services.signal_import import detect_mapping, parse_trades, read_table
 from domain.signal_check import check_provider
 from services.live import live_view
 from services.replay import replay_view
+from services import oanda as oanda_service
 
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 
@@ -467,3 +468,123 @@ def update_journal_entry(entry_id: str, body: dict, user: dict = Depends(get_cur
     if not result.data:
         raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
     return result.data[0]
+
+
+## ── Trading (OANDA) ─────────────────────────────────────
+
+
+@app.get("/trading/account")
+def trading_account(user: dict = Depends(get_current_user)):
+    """OANDA-Kontoübersicht."""
+    try:
+        return oanda_service.get_account()
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/trading/positions")
+def trading_positions(user: dict = Depends(get_current_user)):
+    """Offene Positionen."""
+    try:
+        return oanda_service.get_positions()
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/trading/trades")
+def trading_trades(user: dict = Depends(get_current_user)):
+    """Offene Trades mit Stop/TP."""
+    try:
+        return oanda_service.get_trades()
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/trading/price/{symbol}")
+def trading_price(symbol: str, user: dict = Depends(get_current_user)):
+    """Aktueller Bid/Ask von OANDA."""
+    try:
+        return oanda_service.get_price(symbol)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+class OrderRequest(BaseModel):
+    symbol: str
+    direction: str = Field(pattern=r"^(long|short)$")
+    stop_pips: float = Field(gt=0)
+    target_r: float = Field(gt=0, default=1.5)
+    risk_pct: float = Field(gt=0, le=2.0, default=0.5)
+
+
+@app.post("/trading/order")
+def trading_order(body: OrderRequest, user: dict = Depends(get_current_user)):
+    """Order mit Risk-Engine: berechnet Lotgröße, Stop und Ziel automatisch."""
+    from domain.instruments import instrument as get_inst
+    from domain.risk import pip_value_usd
+
+    try:
+        price_data = oanda_service.get_price(body.symbol)
+        account = oanda_service.get_account()
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    inst = get_inst(body.symbol)
+    balance = account["balance"]
+    risk_amount = balance * body.risk_pct / 100
+    pv = pip_value_usd(body.symbol, price_data["bid"])
+
+    # Lotgröße berechnen (abrunden auf ganze Units)
+    units_per_lot = 100_000 if inst.kind == "fx" else (100 if inst.kind == "metal" else 1)
+    lots = risk_amount / (body.stop_pips * pv)
+    units = int(lots * units_per_lot)
+
+    if body.direction == "long":
+        entry = price_data["ask"]
+        stop_loss = round(entry - body.stop_pips * inst.pip, inst.digits)
+        take_profit = round(entry + body.stop_pips * body.target_r * inst.pip, inst.digits)
+    else:
+        entry = price_data["bid"]
+        stop_loss = round(entry + body.stop_pips * inst.pip, inst.digits)
+        take_profit = round(entry - body.stop_pips * body.target_r * inst.pip, inst.digits)
+        units = -units
+
+    try:
+        result = oanda_service.place_order(
+            symbol=body.symbol,
+            units=units,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+        )
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    return {
+        **result,
+        "risk_pct": body.risk_pct,
+        "risk_amount": round(risk_amount, 2),
+        "lots": round(lots, 2),
+        "stop_loss": stop_loss,
+        "take_profit": take_profit,
+        "stop_pips": body.stop_pips,
+        "target_r": body.target_r,
+    }
+
+
+class CloseRequest(BaseModel):
+    trade_id: str | None = None
+    symbol: str | None = None
+    direction: str = "long"
+
+
+@app.post("/trading/close")
+def trading_close(body: CloseRequest, user: dict = Depends(get_current_user)):
+    """Trade oder Position schließen."""
+    try:
+        if body.trade_id:
+            return oanda_service.close_trade(body.trade_id)
+        if body.symbol:
+            return oanda_service.close_position(body.symbol, body.direction)
+        raise HTTPException(status_code=400, detail="trade_id oder symbol angeben")
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
