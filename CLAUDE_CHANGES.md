@@ -7,6 +7,19 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 19.12.2026
 
+### – cTrader Open API + Broker-Auswahl
+
+- `backend/services/ctrader.py` – **NEU**: cTrader Open API v2 Client. Eigener SSL-Socket-Client
+  (kein Twisted), thread-safe für FastAPI. Verbindungs-Management mit Background-Reader-Thread,
+  Protobuf-Encoding/Decoding, automatisches Symbol-Mapping (Name→symbolId), Spot-Preis-Subscription.
+  Funktionen: `get_account()`, `get_price()`, `get_positions()`, `place_order()`, `close_trade()`,
+  `close_position()`. Benötigt Paket `ctrader-open-api` für die Protobuf-Definitionen.
+  Env: `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET`, `CTRADER_ACCESS_TOKEN`, `CTRADER_ACCOUNT_ID`,
+  `CTRADER_ENV` (demo/live).
+- `backend/main.py` – Broker-Auswahl per `BROKER` Env-Variable (ctrader oder oanda). Import
+  dynamisch, alle `/trading/`-Endpoints nutzen den gewählten Broker.
+- `backend/.env.example` – cTrader-Variablen + BROKER-Auswahl hinzugefügt.
+
 ### – OANDA API-Anbindung (Trading-Modul)
 - `backend/services/oanda.py` – **NEU**: OANDA REST API v20 Client. Funktionen: `get_account()`
   (Kontostand, Margin, P&L), `get_price()` (Bid/Ask), `get_positions()` (offene Positionen),

@@ -20,7 +20,11 @@ from services.signal_import import detect_mapping, parse_trades, read_table
 from domain.signal_check import check_provider
 from services.live import live_view
 from services.replay import replay_view
-from services import oanda as oanda_service
+BROKER = os.environ.get("BROKER", "ctrader")
+if BROKER == "oanda":
+    from services import oanda as broker_service
+else:
+    from services import ctrader as broker_service
 
 CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 
@@ -475,9 +479,9 @@ def update_journal_entry(entry_id: str, body: dict, user: dict = Depends(get_cur
 
 @app.get("/trading/account")
 def trading_account(user: dict = Depends(get_current_user)):
-    """OANDA-Kontoübersicht."""
+    """Broker-Kontoübersicht (cTrader oder OANDA)."""
     try:
-        return oanda_service.get_account()
+        return broker_service.get_account()
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -486,7 +490,7 @@ def trading_account(user: dict = Depends(get_current_user)):
 def trading_positions(user: dict = Depends(get_current_user)):
     """Offene Positionen."""
     try:
-        return oanda_service.get_positions()
+        return broker_service.get_positions()
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -495,16 +499,16 @@ def trading_positions(user: dict = Depends(get_current_user)):
 def trading_trades(user: dict = Depends(get_current_user)):
     """Offene Trades mit Stop/TP."""
     try:
-        return oanda_service.get_trades()
+        return broker_service.get_trades()
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
 
 @app.get("/trading/price/{symbol}")
 def trading_price(symbol: str, user: dict = Depends(get_current_user)):
-    """Aktueller Bid/Ask von OANDA."""
+    """Aktueller Bid/Ask vom Broker."""
     try:
-        return oanda_service.get_price(symbol)
+        return broker_service.get_price(symbol)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -524,8 +528,8 @@ def trading_order(body: OrderRequest, user: dict = Depends(get_current_user)):
     from domain.risk import pip_value_usd
 
     try:
-        price_data = oanda_service.get_price(body.symbol)
-        account = oanda_service.get_account()
+        price_data = broker_service.get_price(body.symbol)
+        account = broker_service.get_account()
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -550,7 +554,7 @@ def trading_order(body: OrderRequest, user: dict = Depends(get_current_user)):
         units = -units
 
     try:
-        result = oanda_service.place_order(
+        result = broker_service.place_order(
             symbol=body.symbol,
             units=units,
             stop_loss=stop_loss,
@@ -582,9 +586,9 @@ def trading_close(body: CloseRequest, user: dict = Depends(get_current_user)):
     """Trade oder Position schließen."""
     try:
         if body.trade_id:
-            return oanda_service.close_trade(body.trade_id)
+            return broker_service.close_trade(body.trade_id)
         if body.symbol:
-            return oanda_service.close_position(body.symbol, body.direction)
+            return broker_service.close_position(body.symbol, body.direction)
         raise HTTPException(status_code=400, detail="trade_id oder symbol angeben")
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
