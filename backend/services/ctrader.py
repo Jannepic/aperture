@@ -295,14 +295,36 @@ def get_symbols(names: list[str] | None = None) -> list[dict]:
     return data.get("symbols", [])
 
 
-def get_trendbars(symbol: str, period: str = "H1", count: int = 100) -> list[dict]:
-    """Historische OHLCV-Kerzen."""
+def get_trendbars(symbol: str, period: str = "H_1", count: int = 100) -> list[dict]:
+    """Historische OHLCV-Kerzen (Rohformat). Preise sind int / 100000."""
     data = _get_session().call_tool("get_trendbars", {
         "symbolName": symbol,
         "period": period,
         "count": count,
     })
     return data.get("trendbars", [])
+
+
+def get_candles_df(symbol: str, count: int = 500) -> "pd.DataFrame":
+    """M5-Kerzen als pandas DataFrame, selbes Format wie services/market_data.py."""
+    import pandas as pd
+    bars = get_trendbars(symbol, period="M_5", count=count)
+    if not bars:
+        return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    rows = []
+    for b in bars:
+        ts = b.get("timestamp", b.get("openTimestamp", ""))
+        rows.append({
+            "time": pd.Timestamp(ts, tz="UTC") if ts else pd.NaT,
+            "open": b.get("open", 0) / 100000,
+            "high": b.get("high", 0) / 100000,
+            "low": b.get("low", 0) / 100000,
+            "close": b.get("close", 0) / 100000,
+            "volume": b.get("volume", 0),
+        })
+    df = pd.DataFrame(rows).set_index("time").sort_index()
+    df.index.name = None
+    return df
 
 
 def place_order(

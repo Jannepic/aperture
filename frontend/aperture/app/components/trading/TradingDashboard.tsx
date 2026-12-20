@@ -31,6 +31,20 @@ type Position = {
   commission: number;
 };
 
+type Signal = {
+  session: string;
+  symbol: string;
+  status: string;
+  reason: string;
+  direction?: "long" | "short";
+  entry_price?: number;
+  stop?: number;
+  target?: number;
+  range_high?: number;
+  range_low?: number;
+  r?: number;
+};
+
 function fmt(n: number, decimals = 2) {
   return n.toLocaleString("de-DE", {
     minimumFractionDigits: decimals,
@@ -69,6 +83,7 @@ export default function TradingDashboard() {
   const [account, setAccount] = useState<Account | null>(null);
   const [prices, setPrices] = useState<Price[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [signals, setSignals] = useState<Signal[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -107,6 +122,11 @@ export default function TradingDashboard() {
       if (!hasAnyData) {
         setError("Keine Daten verfügbar – Markt geschlossen (Wochenende)?");
       }
+
+      try {
+        const sigRes = await apiFetch("/signals/scan");
+        if (sigRes.ok) setSignals(await sigRes.json());
+      } catch { /* Signal-Scan optional */ }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Verbindung fehlgeschlagen");
     } finally {
@@ -224,6 +244,87 @@ export default function TradingDashboard() {
           )}
         </div>
       </section>
+
+      {/* Signals */}
+      {signals.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">Signale (heute)</h2>
+          <div className="space-y-3">
+            {signals.map((sig) => {
+              const statusColors: Record<string, string> = {
+                traded: "ring-emerald-500/30 bg-emerald-500/5",
+                open: "ring-yellow-500/30 bg-yellow-500/5",
+                waiting: "ring-white/10 bg-white/5",
+                no_breakout: "ring-white/10 bg-white/5",
+                filtered: "ring-orange-500/20 bg-orange-500/5",
+                stop_too_wide: "ring-orange-500/20 bg-orange-500/5",
+                error: "ring-red-500/20 bg-red-500/5",
+              };
+              const statusLabels: Record<string, string> = {
+                traded: "Gehandelt",
+                open: "Trade läuft",
+                waiting: "Wartet",
+                no_breakout: "Kein Signal",
+                filtered: "Gefiltert",
+                stop_too_wide: "Stop zu weit",
+                error: "Fehler",
+              };
+              return (
+                <div
+                  key={`${sig.session}-${sig.symbol}`}
+                  className={`rounded-xl p-4 ring-1 ${statusColors[sig.status] ?? "ring-white/10 bg-white/5"}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="font-semibold">{sig.symbol}</span>
+                      <span className="text-sm text-white/50">{sig.session}</span>
+                      {sig.direction && (
+                        <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${
+                          sig.direction === "long"
+                            ? "bg-emerald-500/20 text-emerald-400"
+                            : "bg-red-500/20 text-red-400"
+                        }`}>
+                          {sig.direction.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <span className={`text-sm font-medium ${
+                      sig.status === "traded" ? "text-emerald-400"
+                        : sig.status === "open" ? "text-yellow-400"
+                        : sig.status === "error" ? "text-red-400"
+                        : "text-white/50"
+                    }`}>
+                      {statusLabels[sig.status] ?? sig.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-white/60">{sig.reason}</p>
+                  {sig.entry_price != null && (
+                    <div className="mt-2 flex gap-4 text-xs text-white/50">
+                      <span>Entry: <span className="font-mono text-white/70">{sig.entry_price}</span></span>
+                      {sig.stop != null && (
+                        <span>Stop: <span className="font-mono text-red-400/70">{sig.stop}</span></span>
+                      )}
+                      {sig.target != null && (
+                        <span>Target: <span className="font-mono text-emerald-400/70">{sig.target}</span></span>
+                      )}
+                      {sig.r != null && (
+                        <span className={`font-medium ${sig.r >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                          {sig.r >= 0 ? "+" : ""}{sig.r} R
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {sig.range_high != null && sig.range_low != null && !sig.entry_price && (
+                    <div className="mt-2 flex gap-4 text-xs text-white/40">
+                      <span>Range: {sig.range_low} – {sig.range_high}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Open Positions */}
       <section>

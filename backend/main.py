@@ -640,6 +640,51 @@ def import_deals_to_journal(user: dict = Depends(get_current_user)):
     return {"imported": imported, "skipped": skipped}
 
 
+@app.get("/signals/scan")
+def scan_signals(user: dict = Depends(get_current_user)):
+    """Signal-Scan: Live-Kerzen + aktive Strategie → heutige Signale pro Session."""
+    import pandas as pd
+    from domain.signals import evaluate_days
+    from domain.strategy import StrategySpec
+
+    db = get_db(user["access_token"])
+    rows = db.table("strategies").select("spec").order("created_at", desc=True).limit(1).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="Keine Strategie gespeichert")
+
+    spec = StrategySpec.model_validate(rows[0]["spec"])
+    now = pd.Timestamp.now(tz="UTC")
+    results = []
+
+    for session in spec.sessions:
+        try:
+            candles = broker_service.get_candles_df(session.symbol, count=500)
+        except RuntimeError:
+            results.append({
+                "session": session.name, "symbol": session.symbol,
+                "status": "error", "reason": "Kerzen nicht verfügbar (Markt geschlossen?)",
+            })
+            continue
+        if candles.empty:
+            results.append({
+                "session": session.name, "symbol": session.symbol,
+                "status": "error", "reason": "Keine Kerzen verfügbar",
+            })
+            continue
+
+        signals = evaluate_days(candles, session, now=now, min_candles=10)
+        if signals:
+            last = signals[-1]
+            results.append(last.model_dump(mode="json"))
+        else:
+            results.append({
+                "session": session.name, "symbol": session.symbol,
+                "status": "waiting", "reason": "Kein Handelstag",
+            })
+
+    return results
+
+
 class CloseRequest(BaseModel):
     trade_id: str | None = None
     symbol: str | None = None

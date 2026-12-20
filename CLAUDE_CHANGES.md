@@ -7,6 +7,17 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 20.12.2026
 
+### – Signal-Erkennung (Live, ohne Ausführung)
+
+- `backend/services/ctrader.py` – **GEÄNDERT**: `get_trendbars()` Periodformat korrigiert (`M_5`
+  statt `M5`). **NEU**: `get_candles_df(symbol, count)` – M5-Kerzen als pandas DataFrame, selbes
+  Format wie historische Daten (Preise / 100000, UTC-Index).
+- `backend/main.py` – **NEU**: `GET /signals/scan` – lädt aktive Strategie des Users, holt
+  Live-Kerzen per cTrader, ruft `evaluate_days()` auf → Signal pro Session (waiting/open/traded/filtered).
+- `frontend/aperture/app/components/trading/TradingDashboard.tsx` – **GEÄNDERT**: Signale-Sektion
+  unter Live-Preise (Statusfarben, Richtung, Entry/Stop/Target, Range, R-Ergebnis).
+- `domain/signals.py` war bereits vorhanden (aus früherer Arbeit); wird jetzt erstmals live genutzt.
+
 ### – Journal Auto-Import (cTrader Deals)
 
 - `backend/services/ctrader.py` – **NEU**: `get_deals_for_journal(days=30)` – Deals der letzten
