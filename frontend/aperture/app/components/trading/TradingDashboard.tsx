@@ -78,22 +78,35 @@ export default function TradingDashboard() {
     try {
       setError(null);
 
-      const [accRes, posRes, ...priceResults] = await Promise.all([
+      const [accRes, posRes, ...priceResults] = await Promise.allSettled([
         apiFetch("/trading/account"),
         apiFetch("/trading/positions"),
         ...SYMBOLS.map((s) => apiFetch(`/trading/price/${s}`)),
       ]);
 
-      if (!accRes.ok) throw new Error(`Account: ${accRes.status}`);
-      setAccount(await accRes.json());
+      let hasAnyData = false;
 
-      if (posRes.ok) setPositions(await posRes.json());
+      if (accRes.status === "fulfilled" && accRes.value.ok) {
+        setAccount(await accRes.value.json());
+        hasAnyData = true;
+      }
+
+      if (posRes.status === "fulfilled" && posRes.value.ok) {
+        setPositions(await posRes.value.json());
+      }
 
       const fetchedPrices: Price[] = [];
       for (const res of priceResults) {
-        if (res.ok) fetchedPrices.push(await res.json());
+        if (res.status === "fulfilled" && res.value.ok) {
+          fetchedPrices.push(await res.value.json());
+          hasAnyData = true;
+        }
       }
       setPrices(fetchedPrices);
+
+      if (!hasAnyData) {
+        setError("Keine Daten verfügbar – Markt geschlossen (Wochenende)?");
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Verbindung fehlgeschlagen");
     } finally {

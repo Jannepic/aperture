@@ -61,7 +61,7 @@ class McpSession:
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
 
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 new_sid = resp.headers.get("Mcp-Session-Id")
                 if new_sid:
                     self._session_id = new_sid
@@ -77,6 +77,8 @@ class McpSession:
                 self._session_id = None
                 raise RuntimeError("cTrader Session abgelaufen, wird neu aufgebaut") from None
             raise RuntimeError(f"cTrader MCP {e.code}: {error_body}") from None
+        except (TimeoutError, OSError) as e:
+            raise RuntimeError(f"cTrader Timeout: Markt evtl. geschlossen ({e})") from None
 
     def _ensure_init(self):
         if self._initialized:
@@ -137,6 +139,9 @@ def _get_session() -> McpSession:
 def get_account() -> dict:
     """Kontoübersicht: Balance, Equity, freie Margin."""
     data = _get_session().call_tool("get_balance")
+    if "balance" not in data:
+        log.warning("get_balance unerwartete Antwort: %s", data)
+        raise RuntimeError("Kontodaten nicht verfügbar (Markt geschlossen?)")
     md = data.get("moneyDigits", 2)
     divisor = 10 ** md
     return {
@@ -205,6 +210,69 @@ def get_deals(from_ts: str | None = None, to_ts: str | None = None) -> list[dict
         args["toTimestamp"] = to_ts
     data = _get_session().call_tool("get_deals", args)
     return data.get("deals", [])
+
+
+def get_deals_for_journal(days: int = 30) -> list[dict]:
+    """Deals der letzten N Tage, aufbereitet als Journal-Einträge.
+
+    Gruppiert Deals nach positionId: je Position ein Journal-Eintrag.
+    Erster Deal (OPEN) liefert Entry, letzter (CLOSE) liefert Exit + P&L.
+    """
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    from_dt = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to_dt = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    raw = get_deals(from_dt, to_dt)
+    if not raw:
+        return []
+
+    positions: dict[str, list[dict]] = {}
+    for deal in raw:
+        pid = str(deal.get("positionId", deal.get("dealId", "")))
+        positions.setdefault(pid, []).append(deal)
+
+    entries = []
+    for pid, deals in positions.items():
+        deals.sort(key=lambda d: d.get("executionTimestamp", d.get("createTimestamp", "")))
+
+        first = deals[0]
+        last = deals[-1]
+
+        symbol = first.get("symbolName", "?")
+        side = first.get("tradeSide", "BUY")
+        direction = "long" if side == "BUY" else "short"
+
+        vol_raw = first.get("filledVolume", first.get("volume", 0))
+        lot_size = first.get("lotSize", 100000)
+        lots = vol_raw / lot_size / 100 if lot_size else vol_raw
+
+        entry_price = first.get("executionPrice", first.get("price"))
+        exit_price = last.get("executionPrice", last.get("price")) if len(deals) > 1 else None
+
+        pnl_raw = sum(d.get("profit", 0) for d in deals)
+        commission_raw = sum(d.get("commission", 0) for d in deals)
+        swap_raw = sum(d.get("swap", 0) for d in deals)
+        md = first.get("moneyDigits", 2)
+        divisor = 10 ** md
+        pnl = (pnl_raw + commission_raw + swap_raw) / divisor
+
+        ts = first.get("executionTimestamp", first.get("createTimestamp", ""))
+
+        entries.append({
+            "ctrader_deal_id": pid,
+            "traded_at": ts,
+            "symbol": symbol,
+            "direction": direction,
+            "lots": round(lots, 2),
+            "entry_price": entry_price,
+            "exit_price": exit_price,
+            "pnl": round(pnl, 2),
+            "stop_price": first.get("stopLossPrice"),
+            "target_price": first.get("takeProfitPrice"),
+        })
+
+    return entries
 
 
 def get_order_history(from_ts: str | None = None, to_ts: str | None = None) -> list[dict]:

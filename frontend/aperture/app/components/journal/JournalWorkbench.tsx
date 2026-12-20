@@ -99,6 +99,8 @@ export default function JournalWorkbench() {
   const [showForm, setShowForm] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [marketFilter, setMarketFilter] = useState("Alle");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number } | null>(null);
 
   // ── Load entries ──
   const loadEntries = useCallback(async () => {
@@ -113,6 +115,26 @@ export default function JournalWorkbench() {
   useEffect(() => {
     loadEntries();
   }, [loadEntries]);
+
+  // ── Import deals from cTrader ──
+  async function handleImportDeals() {
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const res = await apiFetch("/journal/import-deals", { method: "POST" });
+      if (res.ok) {
+        const result = await res.json();
+        setImportResult(result);
+        if (result.imported > 0) loadEntries();
+      } else {
+        setImportResult({ imported: -1, skipped: 0 });
+      }
+    } catch {
+      setImportResult({ imported: -1, skipped: 0 });
+    } finally {
+      setImporting(false);
+    }
+  }
 
   // ── Parse screenshot via LLM ──
   async function parseScreenshot(dataUrl: string) {
@@ -241,13 +263,47 @@ export default function JournalWorkbench() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Trading Journal</h1>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 transition"
-        >
-          {showForm ? "Abbrechen" : "+ Neuer Trade"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleImportDeals}
+            disabled={importing}
+            className="rounded-lg bg-emerald-600/80 px-4 py-2 text-sm font-medium hover:bg-emerald-500 transition disabled:opacity-40"
+          >
+            {importing ? "Importiert…" : "cTrader Import"}
+          </button>
+          <button
+            onClick={() => setShowForm(!showForm)}
+            className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 transition"
+          >
+            {showForm ? "Abbrechen" : "+ Neuer Trade"}
+          </button>
+        </div>
       </div>
+
+      {/* Import result */}
+      {importResult && (
+        <div className={`rounded-lg px-4 py-3 text-sm ${
+          importResult.imported < 0
+            ? "bg-red-500/10 text-red-400"
+            : importResult.imported > 0
+              ? "bg-emerald-500/10 text-emerald-400"
+              : "bg-white/5 text-white/60"
+        }`}>
+          {importResult.imported < 0
+            ? "Import fehlgeschlagen – Backend erreichbar?"
+            : importResult.imported > 0
+              ? `${importResult.imported} Trade(s) importiert${importResult.skipped > 0 ? `, ${importResult.skipped} übersprungen (bereits vorhanden)` : ""}`
+              : importResult.skipped > 0
+                ? `Alle ${importResult.skipped} Deals bereits im Journal`
+                : "Keine Deals in den letzten 30 Tagen"}
+          <button
+            onClick={() => setImportResult(null)}
+            className="ml-3 text-xs text-white/40 hover:text-white/60"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Market Filter */}
       <div className="flex gap-2">

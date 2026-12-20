@@ -595,6 +595,51 @@ def trading_deals(
         raise HTTPException(status_code=502, detail=str(e))
 
 
+@app.post("/journal/import-deals")
+def import_deals_to_journal(user: dict = Depends(get_current_user)):
+    """Deals der letzten 30 Tage aus cTrader holen und als Journal-Einträge anlegen."""
+    try:
+        deals = broker_service.get_deals_for_journal(days=30)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    if not deals:
+        return {"imported": 0, "skipped": 0, "message": "Keine Deals gefunden"}
+
+    db = get_db(user["access_token"])
+    existing = db.table("journal_entries").select("tags").execute().data
+    existing_ids: set[str] = set()
+    for row in existing:
+        for tag in (row.get("tags") or []):
+            if tag.startswith("ctrader:"):
+                existing_ids.add(tag)
+
+    imported = 0
+    skipped = 0
+    for deal in deals:
+        tag = f"ctrader:{deal['ctrader_deal_id']}"
+        if tag in existing_ids:
+            skipped += 1
+            continue
+
+        db.table("journal_entries").insert({
+            "traded_at": deal["traded_at"],
+            "symbol": deal["symbol"],
+            "direction": deal["direction"],
+            "lots": deal["lots"],
+            "entry_price": deal["entry_price"],
+            "exit_price": deal.get("exit_price"),
+            "stop_price": deal.get("stop_price"),
+            "target_price": deal.get("target_price"),
+            "pnl": deal.get("pnl"),
+            "notes": f"Auto-Import aus cTrader (Position {deal['ctrader_deal_id']})",
+            "tags": [tag, "auto-import"],
+        }).execute()
+        imported += 1
+
+    return {"imported": imported, "skipped": skipped}
+
+
 class CloseRequest(BaseModel):
     trade_id: str | None = None
     symbol: str | None = None

@@ -7,6 +7,19 @@ anschauen und verstehen muss. Neueste Einträge oben. Jeder Eintrag: Datei – w
 
 ## 20.12.2026
 
+### – Journal Auto-Import (cTrader Deals)
+
+- `backend/services/ctrader.py` – **NEU**: `get_deals_for_journal(days=30)` – Deals der letzten
+  30 Tage holen, nach Position gruppieren, als Journal-Einträge aufbereiten (Entry/Exit/P&L).
+  Timeout-Fehlerbehandlung verbessert (30s statt 15s, `TimeoutError` abgefangen).
+  Robusterer `get_account()` (kein `KeyError` mehr bei fehlender Balance).
+- `backend/main.py` – **NEU**: `POST /journal/import-deals` – Deals holen, Duplikate per
+  `ctrader:<positionId>`-Tag erkennen, neue Trades als Journal-Einträge anlegen.
+- `frontend/aperture/app/components/journal/JournalWorkbench.tsx` – **GEÄNDERT**: Import-Button
+  „cTrader Import" neben „+ Neuer Trade", Statusmeldung (importiert/übersprungen/fehlgeschlagen).
+- `frontend/aperture/app/components/trading/TradingDashboard.tsx` – **GEÄNDERT**: `Promise.allSettled`
+  statt `Promise.all` für robustere Fehlerbehandlung (Markt geschlossen → Teildaten statt Crash).
+
 ### – Trading Dashboard (Frontend)
 
 - `frontend/aperture/app/trading/page.tsx` – **NEU**: Trading-Seite mit Auth-Check und AppShell.
